@@ -1,0 +1,2707 @@
+<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"><title>Progress Tracker IA ✨</title><!-- Meta tags para PWA (App Web Progresiva) -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Tracker">
+<meta name="theme-color" content="#1E1E1E">
+
+<!-- Librería de Gráficos (Chart.js) -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<!-- Librería de Sonido (Tone.js) -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+
+<style>
+    /* --- Configuración Global y Tema Oscuro --- */
+    :root {
+        --bg-dark: #1E1E1E;
+        --bg-card: #2A2A2A;
+        --bg-input: #3C3C3C;
+        --text-light: #FFFFFF;
+        --text-grey: #AAAAAA;
+        
+        /* -- Colores por defecto (Verde) - Serán sobreescritos por JS -- */
+        --accent: #2EFFC0; 
+        --accent-dim: rgba(46, 255, 192, 0.1);
+        
+        --danger: #FF4D4D;
+        --gemini-blue: #89b1ff;
+        --trend-up: var(--accent); /* Usará el color del tema */
+        --trend-down: #FF4D4D;
+        --trend-neutral: #AAAAAA;
+    }
+
+    * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        -webkit-tap-highlight-color: transparent; /* Evita el destello azul al tocar */
+    }
+
+    html, body {
+        height: 100%;
+        overflow-x: hidden;
+    }
+
+    body {
+        background-color: var(--bg-dark);
+        color: var(--text-light);
+        max-width: 450px; /* Simula un móvil */
+        margin: 0 auto;
+        padding-bottom: 100px; /* Espacio para el botón fijo */
+        overscroll-behavior-y: contain; /* Evita el "pull-to-refresh" */
+    }
+
+    main {
+        padding: 1rem;
+    }
+
+    /* --- Pestañas de Perfil --- */
+    .tabs {
+        display: flex;
+        border-bottom: 2px solid var(--bg-card);
+        margin-bottom: 1.5rem;
+    }
+
+    .tab {
+        flex: 1;
+        padding: 1rem;
+        text-align: center;
+        font-size: 1.1rem;
+        font-weight: 600;
+        cursor: pointer;
+        color: var(--text-grey);
+        border-bottom: 3px solid transparent;
+        transition: all 0.2s ease-in-out;
+    }
+
+    .tab.active {
+        color: var(--accent);
+        border-bottom: 3px solid var(--accent);
+    }
+
+    /* --- Pantalla 1: Dashboard (Matriz) --- */
+    .dashboard-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 0.5rem;
+    }
+
+    #dashboard-view h2 {
+        font-size: 1.8rem;
+    }
+    
+    #stats-toggle-button {
+        font-size: 2rem;
+        cursor: pointer;
+        background: none;
+        border: none;
+        color: var(--text-light);
+        padding: 0.5rem;
+    }
+
+    .week-selector {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        gap: 1rem;
+        margin-bottom: 1.5rem;
+    }
+    
+    #week-selector-display {
+        background-color: var(--bg-card);
+        color: var(--accent);
+        padding: 0.5rem 1rem;
+        border-radius: 8px;
+        font-size: 1rem;
+        font-weight: 600;
+        text-align: center;
+    }
+
+    /* --- Botón Gemini --- */
+    .gemini-button {
+        background-color: var(--gemini-blue);
+        color: var(--bg-dark);
+        border: none;
+        border-radius: 12px;
+        width: 100%;
+        padding: 1.1rem;
+        font-size: 1rem;
+        font-weight: 700;
+        cursor: pointer;
+        margin-bottom: 1.5rem;
+        transition: transform 0.2s ease;
+    }
+    .gemini-button:active {
+        transform: scale(0.98);
+    }
+    
+    .matrix-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 1rem;
+    }
+
+    .matrix-cell {
+        background-color: var(--bg-card);
+        border: 2px solid var(--bg-card);
+        color: var(--text-light);
+        padding: 1.5rem;
+        border-radius: 12px;
+        text-align: left;
+        cursor: pointer;
+        height: 150px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        transition: transform 0.2s ease, border-color 0.2s ease;
+    }
+
+    .matrix-cell:active {
+        transform: scale(0.98);
+    }
+
+    .matrix-cell.highlight {
+        border-color: var(--accent);
+        box-shadow: 0 0 15px var(--accent-dim);
+    }
+
+    .matrix-cell-title {
+        font-size: 1.2rem;
+        font-weight: 600;
+    }
+
+    .matrix-cell-subtitle {
+        font-size: 0.9rem;
+        color: var(--text-grey);
+    }
+
+    /* --- Pantalla 2: Sesión de Entrenamiento --- */
+    #session-view {
+        display: none; /* Oculto por defecto */
+    }
+
+    .session-header {
+        display: flex;
+        align-items: center;
+        margin-bottom: 2rem;
+    }
+
+    .back-button {
+        font-size: 2rem;
+        font-weight: 600;
+        color: var(--accent);
+        cursor: pointer;
+        background: none;
+        border: none;
+        margin-right: 1rem;
+        padding: 0.5rem;
+    }
+
+    .session-header h2 {
+        font-size: 1.3rem;
+    }
+
+    .exercise-card {
+        background-color: var(--bg-card);
+        border-radius: 12px;
+        padding: 1rem;
+        margin-bottom: 1rem;
+    }
+
+    .exercise-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 0.5rem;
+    }
+
+    .exercise-title-container {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        flex-grow: 1;
+        min-width: 0; /* Para que el texto se trunque si es necesario */
+    }
+
+    .exercise-title {
+        font-size: 1.1rem;
+        font-weight: 600;
+        line-height: 1.4;
+        outline: none; /* Quita el borde al editar */
+    }
+    .exercise-title[contenteditable="true"] {
+        border-bottom: 2px dashed var(--gemini-blue);
+        padding: 0 4px;
+    }
+    .exercise-pr-hint {
+        font-size: 0.8rem;
+        color: var(--text-grey);
+        margin-bottom: 0.25rem;
+    }
+    .exercise-pr-hint strong {
+        color: var(--text-light);
+    }
+
+    .edit-button, .substitute-button, .save-edit-button {
+        font-size: 1.3rem;
+        cursor: pointer;
+        background: none;
+        border: none;
+        padding: 0.25rem;
+        flex-shrink: 0;
+    }
+    .edit-button { color: var(--text-grey); }
+    .substitute-button { color: var(--gemini-blue); }
+    .save-edit-button { color: var(--accent); font-size: 1.5rem; }
+    
+    .timer-button {
+        font-size: 1.5rem;
+        cursor: pointer;
+        background: none;
+        border: none;
+        color: var(--text-light);
+        padding: 0.25rem;
+        flex-shrink: 0;
+    }
+
+    .exercise-plan {
+        font-size: 0.8rem;
+        color: var(--text-grey);
+        margin-bottom: 1rem;
+    }
+    
+    .history-chip {
+        background-color: var(--bg-input);
+        color: var(--text-grey);
+        font-size: 0.8rem;
+        font-weight: 600;
+        padding: 0.25rem 0.5rem;
+        border-radius: 6px;
+        cursor: pointer;
+        display: inline-block;
+        margin-bottom: 1rem;
+    }
+    
+    .history-panel {
+        display: none; /* Oculto por defecto */
+        background-color: var(--bg-dark);
+        border-radius: 8px;
+        padding: 0.75rem;
+        margin-bottom: 1rem;
+    }
+    .history-strip {
+        display: flex;
+        overflow-x: auto;
+        gap: 0.75rem;
+        padding-bottom: 0.75rem;
+        margin-bottom: 0.75rem;
+    }
+    .history-card {
+        background-color: var(--bg-card);
+        border-radius: 6px;
+        padding: 0.5rem 0.75rem;
+        flex-shrink: 0;
+        width: 140px;
+        cursor: pointer;
+    }
+    .history-card-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 0.25rem;
+    }
+    .history-card-header span {
+        font-size: 0.8rem;
+        font-weight: 600;
+        color: var(--accent);
+    }
+    .history-card-header .trend {
+        font-size: 1.2rem;
+        font-weight: 700;
+    }
+    .trend-up { color: var(--trend-up); }
+    .trend-down { color: var(--trend-down); }
+    .trend-neutral { color: var(--trend-neutral); }
+    .history-card-body {
+        font-size: 0.9rem;
+        font-weight: 600;
+        color: var(--text-light);
+        white-space: nowrap;
+    }
+    .sparkline-container {
+        height: 50px;
+        width: 100%;
+    }
+
+    .sets-editor {
+        display: none; /* Oculto por defecto */
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+        margin-bottom: 1rem;
+        padding: 0.5rem;
+        background-color: var(--bg-dark);
+        border-radius: 8px;
+    }
+    .set-adjust-button {
+        background: var(--bg-input);
+        border: 1px solid var(--text-grey);
+        color: var(--accent);
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        font-size: 1.8rem;
+        font-weight: 600;
+        cursor: pointer;
+    }
+    .sets-display {
+        font-size: 1.5rem;
+        font-weight: 600;
+        color: var(--text-light);
+    }
+    .unilateral-toggle {
+        font-size: 0.9rem;
+    }
+    .unilateral-toggle label {
+        margin-right: 0.5rem;
+        color: var(--text-grey);
+    }
+    .unilateral-toggle select {
+        background: var(--bg-input);
+        color: var(--text-light);
+        border: 1px solid var(--text-grey);
+        border-radius: 6px;
+        padding: 0.25rem;
+    }
+    
+    .log-table {
+        width: 100%;
+        border-collapse: collapse;
+    }
+
+    .log-table th, .log-table td {
+        padding: 0.5rem 0.25rem;
+        text-align: center;
+    }
+
+    .log-table th:first-child, .log-table td:first-child {
+        text-align: left;
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: var(--text-grey);
+        text-transform: uppercase;
+        width: 50px; /* Ancho fijo para la cabecera (ANTERIOR, PESO, REPS) */
+    }
+    
+    .log-table tr.unilateral-row td:first-child {
+        padding-left: 1rem;
+        font-weight: 700;
+        font-size: 0.9rem;
+        color: var(--text-light);
+        width: 60px;
+    }
+
+    .log-previous {
+        font-size: 0.9rem;
+        color: var(--text-grey);
+        padding: 0.75rem 0.25rem;
+        white-space: nowrap;
+    }
+    
+    .log-input.set-input:focus,
+    .log-input.set-input.highlight-next {
+        background-color: var(--bg-dark);
+        border: 2px solid var(--accent);
+        transform: scale(1.05);
+        box-shadow: 0 0 10px var(--accent-dim);
+    }
+
+    .log-input {
+        background-color: var(--bg-input);
+        border: 1px solid var(--text-grey);
+        color: var(--text-light);
+        border-radius: 6px;
+        padding: 0.75rem 0.25rem;
+        width: 100%;
+        min-width: 40px; /* Ancho mínimo para inputs */
+        text-align: center;
+        font-size: 1rem;
+        font-weight: 600;
+        -moz-appearance: textfield;
+        transition: all 0.2s ease;
+    }
+    
+    .log-input::placeholder {
+        color: var(--text-grey);
+        font-weight: 400;
+    }
+
+    input[type=tel]::-webkit-inner-spin-button,
+    input[type=tel]::-webkit-outer-spin-button {
+        -webkit-appearance: none;
+        margin: 0;
+    }
+    input[type=tel] {
+        -moz-appearance: textfield;
+    }
+
+    .session-footer {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        max-width: 450px;
+        margin: 0 auto;
+        background: linear-gradient(180deg, rgba(30, 30, 30, 0) 0%, var(--bg-dark) 40%);
+        padding: 2rem 1.5rem 1.5rem 1.5rem;
+        z-index: 10;
+    }
+    
+    .save-button {
+        background-color: var(--accent);
+        color: var(--bg-dark);
+        border: none;
+        border-radius: 12px;
+        width: 100%;
+        padding: 1.25rem;
+        font-size: 1.1rem;
+        font-weight: 700;
+        cursor: pointer;
+    }
+
+    /* --- Pantalla 3: Estadísticas --- */
+    #stats-view {
+        display: none; /* Oculto por defecto */
+    }
+
+    #stats-view h2 {
+        font-size: 1.8rem;
+        margin-bottom: 0.5rem;
+    }
+
+    #stats-view h3 {
+        font-size: 1.2rem;
+        color: var(--accent);
+        margin-bottom: 1rem;
+    }
+
+    .chart-container {
+        background-color: var(--bg-card);
+        padding: 1rem;
+        border-radius: 12px;
+        margin-bottom: 1.5rem;
+    }
+
+    .pr-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 1rem;
+    }
+
+    .pr-card {
+        background-color: var(--bg-card);
+        border-radius: 12px;
+        padding: 1rem;
+    }
+    
+    .pr-card-list {
+        background-color: var(--bg-card);
+        border-radius: 12px;
+        padding: 1rem;
+        margin-bottom: 1rem;
+    }
+    .pr-card-list h4 {
+        font-size: 1rem;
+        font-weight: 600;
+        color: var(--text-light);
+        margin-bottom: 0.75rem;
+    }
+    .pr-item {
+        display: flex;
+        justify-content: space-between;
+        font-size: 0.9rem;
+        margin-bottom: 0.5rem;
+    }
+    .pr-item-label {
+        color: var(--text-grey);
+    }
+    .pr-item-value {
+        color: var(--accent);
+        font-weight: 600;
+    }
+    .pr-item-value .trend {
+        font-size: 0.9rem;
+        font-weight: 700;
+        display: inline-block;
+        margin-left: 0.25rem;
+    }
+
+    .pr-title {
+        font-size: 0.9rem;
+        color: var(--text-grey);
+        margin-bottom: 0.5rem;
+    }
+
+    .pr-value {
+        font-size: 1.5rem;
+        font-weight: 700;
+        color: var(--accent);
+    }
+
+    /* --- Notificación (Snackbar) --- */
+    #snackbar {
+        visibility: hidden;
+        min-width: 250px;
+        background-color: var(--accent);
+        color: var(--bg-dark);
+        text-align: center;
+        border-radius: 8px;
+        padding: 1rem;
+        position: fixed;
+        z-index: 200;
+        left: 50%;
+        transform: translateX(-50%);
+        bottom: 30px;
+        font-size: 1rem;
+        font-weight: 600;
+        opacity: 0;
+        transition: visibility 0s 0.5s, opacity 0.5s;
+    }
+
+    #snackbar.show {
+        visibility: visible;
+        opacity: 1;
+        transition: opacity 0.5s;
+    }
+
+    /* --- Modal (General) --- */
+    .modal-overlay {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background-color: rgba(0, 0, 0, 0.7);
+        z-index: 100;
+        display: none;
+        justify-content: center;
+        align-items: center;
+        backdrop-filter: blur(5px);
+    }
+
+    .modal-content {
+        background-color: var(--bg-card);
+        padding: 1.5rem;
+        border-radius: 16px;
+        width: 90%;
+        max-width: 350px; /* Aumentado para contenido de IA */
+        text-align: center;
+    }
+    
+    .modal-content h3 {
+        font-size: 1.2rem;
+        margin-bottom: 1.5rem;
+    }
+
+    /* --- Modal de Timer (NUEVO) --- */
+    #timer-preset-modal .modal-content {
+        padding: 1.5rem 1rem;
+    }
+    .timer-preset-options {
+        display: grid;
+        grid-template-columns: 1fr 1fr 1fr;
+        gap: 0.75rem;
+        margin-bottom: 1rem;
+    }
+
+    .timer-preset-button {
+        background-color: var(--bg-input);
+        color: var(--text-light);
+        border: 2px solid var(--text-grey);
+        padding: 1.25rem 0.5rem;
+        font-size: 1.2rem;
+        font-weight: 700;
+        border-radius: 12px;
+        cursor: pointer;
+        transition: all 0.2s ease;
+    }
+    .timer-preset-button.suggested {
+        border-color: var(--accent);
+        color: var(--accent);
+        box-shadow: 0 0 10px var(--accent-dim);
+    }
+    
+    .modal-cancel-button {
+        background: none;
+        border: none;
+        color: var(--text-grey);
+        font-size: 1rem;
+        font-weight: 500;
+        cursor: pointer;
+        margin-top: 1rem;
+    }
+
+    .modal-close-button {
+        background-color: var(--gemini-blue);
+        color: var(--bg-dark);
+        border: none;
+        border-radius: 12px;
+        width: 100%;
+        padding: 1rem;
+        font-size: 1rem;
+        font-weight: 700;
+        cursor: pointer;
+        margin-top: 1rem;
+    }
+    
+    /* --- Barra de Timer Activo --- */
+    #timer-bar {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        width: 100%;
+        background-color: var(--bg-card);
+        border-top: 1px solid var(--text-grey);
+        z-index: 150;
+        display: none; /* Oculto por defecto */
+        padding: 0.75rem 1.5rem;
+    }
+    
+    .timer-bar-content {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        max-width: 420px;
+        margin: 0 auto;
+    }
+
+    #timer-display {
+        font-size: 1.8rem;
+        font-weight: 700;
+        color: var(--accent);
+        font-family: 'Courier New', Courier, monospace;
+    }
+    
+    .timer-progress-bar-bg {
+        height: 8px;
+        flex-grow: 1;
+        background-color: var(--bg-input);
+        border-radius: 4px;
+        margin: 0 1rem;
+    }
+    
+    #timer-progress-bar {
+        height: 8px;
+        width: 100%;
+        background-color: var(--accent);
+        border-radius: 4px;
+        transition: width 0.5s linear;
+    }
+
+    #timer-bar-cancel-button {
+        background-color: var(--danger);
+        color: var(--text-light);
+        border: none;
+        border-radius: 8px;
+        padding: 0.75rem 1rem;
+        font-weight: 600;
+        cursor: pointer;
+    }
+
+    /* --- Modal de Gemini (Loading) --- */
+    #loading-modal .modal-content {
+        padding: 2.5rem 1.5rem;
+    }
+    #loading-spinner {
+        width: 48px;
+        height: 48px;
+        border: 5px solid var(--bg-input);
+        border-bottom-color: var(--gemini-blue);
+        border-radius: 50%;
+        display: inline-block;
+        animation: rotation 1s linear infinite;
+    }
+    #loading-modal p {
+        font-size: 1.1rem;
+        font-weight: 600;
+        color: var(--text-light);
+        margin-top: 1rem;
+    }
+    @keyframes rotation {
+        0% { transform: rotate(0deg); }
+        100% { transform: rotate(360deg); }
+    }
+
+    /* --- Modal de Gemini (Resultado) --- */
+    #gemini-result-content {
+        text-align: left;
+        color: var(--text-light);
+        line-height: 1.6;
+        max-height: 300px;
+        overflow-y: auto;
+        margin-bottom: 1.5rem;
+        font-size: 0.95rem;
+    }
+    #gemini-result-content h4 {
+        color: var(--gemini-blue);
+        font-size: 1.1rem;
+        margin-top: 1rem;
+        margin-bottom: 0.5rem;
+    }
+    #gemini-result-content ul {
+        list-style-position: inside;
+        padding-left: 0.5rem;
+    }
+    #gemini-result-content li {
+        margin-bottom: 0.5rem;
+    }
+    #gemini-result-content strong {
+        color: var(--accent);
+    }
+
+    /* --- Modal de Resumen de Sesión --- */
+    #summary-modal .modal-content {
+        text-align: left;
+    }
+    #summary-modal-stats {
+        display: flex;
+        justify-content: space-around;
+        text-align: center;
+        margin-bottom: 1.5rem;
+    }
+    .summary-stat h4 {
+        font-size: 1rem;
+        color: var(--text-grey);
+        font-weight: 500;
+        margin-bottom: 0.5rem;
+    }
+    .summary-stat p {
+        font-size: 1.8rem;
+        font-weight: 700;
+        color: var(--accent);
+    }
+    #summary-notes-label {
+        font-size: 1rem;
+        font-weight: 600;
+        color: var(--text-grey);
+        margin-bottom: 0.75rem;
+        display: block;
+    }
+    #summary-notes-textarea {
+        width: 100%;
+        height: 100px;
+        background-color: var(--bg-input);
+        border: 1px solid var(--text-grey);
+        color: var(--text-light);
+        border-radius: 8px;
+        padding: 0.75rem;
+        font-size: 1rem;
+        line-height: 1.5;
+        resize: none;
+    }
+    
+</style>
+</head><body><main>
+    <!-- Pestañas de Perfil -->
+    <div class="tabs">
+        <div class="tab" id="tab-esposo">Esposo</div>
+        <div class="tab" id="tab-esposa">Esposa</div>
+    </div>
+
+    <!-- VISTA 1: Dashboard (Matriz de Entrenamientos) -->
+    <div id="dashboard-view">
+        <div class="dashboard-header">
+            <h2 id="dashboard-title">Tu Plan Semanal</h2>
+            <button id="stats-toggle-button">📊</button>
+        </div>
+        
+        <div class="week-selector">
+            <span id="week-selector-display">Semana 1</span>
+        </div>
+        
+        <!-- Botón de IA para Calentamiento -->
+        <button class="gemini-button" id="warmup-button">✨ Sugerir Calentamiento para Hoy</button>
+        
+        <div class="matrix-grid" id="matrix-container">
+            <!-- Las tarjetas de entrenamiento se generan aquí (JS) -->
+        </div>
+    </div>
+
+    <!-- VISTA 2: Sesión de Entrenamiento -->
+    <div id="session-view">
+        <div class="session-header">
+            <button class="back-button" id="back-button">&lt;</button>
+            <h2 id="session-title">Cargando...</h2>
+        </div>
+        
+        <div id="exercise-list">
+            <!-- Las tarjetas de ejercicios se generan aquí (JS) -->
+        </div>
+
+        <div class="session-footer">
+            <button class="save-button" id="save-button">Guardar Entrenamiento</button>
+        </div>
+    </div>
+    
+    <!-- VISTA 3: Estadísticas -->
+    <div id="stats-view">
+        <div class="session-header">
+            <button class="back-button" id="stats-back-button">&lt;</button>
+            <h2 id="stats-title">Tu Progreso</h2>
+        </div>
+        
+        <h3>Volumen Total Semanal (kg)</h3>
+        <div class="chart-container">
+            <canvas id="volume-chart"></canvas>
+        </div>
+        
+        <h3>Mejores Marcas (Peso)</h3>
+        <div class="pr-grid" id="pr-grid-container">
+            <!-- Las tarjetas de PRs se generan aquí (JS) -->
+        </div>
+
+        <h3 style="margin-top: 1.5rem;">PRs Estimados (e1RM)</h3>
+        <div id="pr-erm-container">
+             <!-- Tarjetas de PR e1RM generadas por JS -->
+        </div>
+    </div>
+</main>
+
+<!-- Notificación (Snackbar) -->
+<div id="snackbar">¡Guardado!</div>
+
+<!-- Modal de Timer (NUEVO) -->
+<div class="modal-overlay" id="timer-preset-modal">
+    <div class="modal-content">
+        <h3>Descanso</h3>
+        <div class="timer-preset-options">
+            <button class="timer-preset-button" data-time="60">60 s</button>
+            <button class="timer-preset-button" data-time="90">90 s</button>
+            <button class="timer-preset-button" data-time="120">120 s</button>
+            <button class="timer-preset-button" data-time="150">150 s</button>
+            <button class="timer-preset-button" data-time="180">180 s</button>
+            <button class="timer-preset-button" data-time="240">240 s</button>
+        </div>
+        <button class="modal-cancel-button" id="timer-preset-cancel-button">Saltar Descanso</button>
+    </div>
+</div>
+
+<!-- Barra de Timer Activo -->
+<div id="timer-bar">
+    <div class="timer-bar-content">
+        <div id="timer-display">00:00</div>
+        <div class="timer-progress-bar-bg">
+            <div id="timer-progress-bar"></div>
+        </div>
+        <button id="timer-bar-cancel-button">X</button>
+    </div>
+</div>
+
+<!-- Modal de Carga de IA -->
+<div class="modal-overlay" id="loading-modal">
+    <div class="modal-content">
+        <div id="loading-spinner"></div>
+        <p>Pensando...</p>
+    </div>
+</div>
+
+<!-- Modal de Resultado de IA -->
+<div class="modal-overlay" id="gemini-result-modal">
+    <div class="modal-content">
+        <h3 id="gemini-result-title">Sugerencia de IA</h3>
+        <div id="gemini-result-content">
+            <!-- El contenido de Markdown se insertará aquí -->
+        </div>
+        <button class="modal-close-button" id="gemini-result-close-button">Entendido</button>
+    </div>
+</div>
+
+<!-- Modal de Resumen de Sesión -->
+<div class="modal-overlay" id="summary-modal">
+    <div class="modal-content">
+        <h3 id="summary-modal-title">¡Buen trabajo!</h3>
+        <div id="summary-modal-stats">
+            <div class="summary-stat">
+                <h4>Volumen Total</h4>
+                <p id="summary-volume">0 kg</p>
+            </div>
+            <div class="summary-stat">
+                <h4>Reps Totales</h4>
+                <p id="summary-reps">0</p>
+            </div>
+        </div>
+        <label id="summary-notes-label" for="summary-notes-textarea">Notas de la Sesión</label>
+        <textarea id="summary-notes-textarea" placeholder="¿Cómo te sentiste? ¿Alguna molestia?"></textarea>
+        <button class="modal-close-button" id="summary-close-button">Cerrar</button>
+    </div>
+</div>
+
+
+<!-- Script de Firebase y Lógica de la App -->
+<script type="module">
+    // Importaciones de Firebase
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { 
+        getAuth, 
+        signInAnonymously, 
+        onAuthStateChanged,
+        signInWithCustomToken
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { 
+        getFirestore, 
+        doc, 
+        getDoc, 
+        setDoc, 
+        setLogLevel,
+        enableNetwork,
+        disableNetwork
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // --- Configuración de Firebase ---
+    const firebaseConfig = JSON.parse(typeof __firebase_config !== 'undefined' ? __firebase_config : '{}');
+    const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+    
+    // --- Clave de API de Gemini ---
+    const apiKey = ""; 
+
+    let app, db, auth;
+    let userId; 
+    
+    // --- Plan Maestro de Entrenamiento (Datos Fijos POR DEFECTO para MIGRACIÓN V1) ---
+    // Esto solo se usa UNA VEZ si `datosUsuario.planEjercicios` no existe.
+    const planMaestroPorDefecto = {
+        "Esposo": {
+            "Semana 1": [
+                { enfoque: "Pierna 1", subtitulo: "Meso 1 (Volumen)", ejercicios: [
+                    { nombre: "A1: Sentadilla Trasera", plan: "4 Sets | 6-10 Reps (RIR 2-3)", sets: 4, descansoSugerido: 120 },
+                    { nombre: "B1: Peso Muerto Rumano (RDL)", plan: "3 Sets | 8-12 Reps (RIR 2-3)", sets: 3, descansoSugerido: 90 },
+                    { nombre: "C1: Zancada Búlgara", plan: "3 Sets | 10-15 Reps (RIR 1-2)", sets: 3, descansoSugerido: 90 },
+                    { nombre: "D1: Elevación Gemelos (de pie)", plan: "4 Sets | 10-15 Reps (RIR 1-2)", sets: 4, descansoSugerido: 60 },
+                    { nombre: "E1: Plancha (con peso)", plan: "3 Sets | 60-90 seg (RIR 1)", sets: 3, descansoSugerido: 60 }
+                ]},
+                { enfoque: "Torso 1", subtitulo: "Meso 1 (Pecho y Brazos)", ejercicios: [
+                    { nombre: "A1: Press Banca con Barra", plan: "4 Sets | 6-10 Reps (RIR 2-3)", sets: 4, descansoSugerido: 120 },
+                    { nombre: "B1: Remo Inclinado con Barra", plan: "4 Sets | 8-12 Reps (RIR 2-3)", sets: 4, descansoSugerido: 120 },
+                    { nombre: "C1: Press Militar (OHP)", plan: "3 Sets | 6-10 Reps (RIR 2-3)", sets: 3, descansoSugerido: 120 },
+                    { nombre: "D1: Curl con Barra Z", plan: "3 Sets | 10-15 Reps (RIR 1-2)", sets: 3, descansoSugerido: 60 },
+                    { nombre: "D2: Extensión Tríceps (Polea)", plan: "3 Sets | 10-15 Reps (RIR 1-2)", sets: 3, descansoSugerido: 60 }
+                ]},
+                { enfoque: "Pierna 2", subtitulo: "Meso 1 (Piernas y Glúteos)", ejercicios: [
+                    { nombre: "A1: Sentadilla Frontal (o Goblet)", plan: "4 Sets | 8-12 Reps (RIR 2-3)", sets: 4, descansoSugerido: 90 },
+                    { nombre: "B1: Hip Thrust (con Barra)", plan: "4 Sets | 8-12 Reps (RIR 2-3)", sets: 4, descansoSugerido: 90 },
+                    { nombre: "C1: Curl Femoral con TRX", plan: "3 Sets | 12-20 Reps (RIR 1-2)", sets: 3, descansoSugerido: 60 },
+                    { nombre: "D1: Elevación Gemelos (Sentado)", plan: "4 Sets | 15-20 Reps (RIR 1-2)", sets: 4, descansoSugerido: 60 },
+                    { nombre: "E1: Elevaciones de Piernas (Colgado)", plan: "3 Sets | 10-20 Reps (RIR 1)", sets: 3, descansoSugerido: 60 }
+                ]},
+                { enfoque: "Torso 2", subtitulo: "Meso 1 (Hombro y Brazos)", ejercicios: [
+                    { nombre: "A1: Press Inclinado (Mancuernas)", plan: "4 Sets | 8-12 Reps (RIR 2-3)", sets: 4, descansoSugerido: 90 },
+                    { nombre: "B1: Jalón al Pecho (Polea)", plan: "4 Sets | 10-15 Reps (RIR 2-3)", sets: 4, descansoSugerido: 90 },
+                    { nombre: "C1: Fondos (con peso)", plan: "3 Sets | 8-12 Reps (RIR 1-2)", sets: 3, descansoSugerido: 90 },
+                    { nombre: "D1: Curl Martillo (Mancuernas)", plan: "3 Sets | 10-15 Reps (RIR 1-2)", sets: 3, descansoSugerido: 60 },
+                    { nombre: "D2: 'Skullcrushers' (Rompecráneos)", plan: "3 Sets | 10-15 Reps (RIR 1-2)", sets: 3, descansoSugerido: 60 }
+                ]}
+            ],
+            "Semana 2": "Semana 1", "Semana 3": "Semana 1", "Semana 4": "Semana 1", "Semana 5": "Semana 1", "Semana 6": "Semana 1",
+            "Semana 7": [
+                { enfoque: "Pierna 1", subtitulo: "Semana de Descarga", ejercicios: [
+                    { nombre: "A1: Sentadilla Trasera", plan: "2 Sets | 6-10 Reps (RIR 4-5)", sets: 2, descansoSugerido: 120 },
+                    { nombre: "B1: Peso Muerto Rumano (RDL)", plan: "2 Sets | 8-12 Reps (RIR 4-5)", sets: 2, descansoSugerido: 90 }
+                ]},
+                { enfoque: "Torso 1", subtitulo: "Semana de Descarga", ejercicios: [
+                    { nombre: "A1: Press Banca con Barra", plan: "2 Sets | 6-10 Reps (RIR 4-5)", sets: 2, descansoSugerido: 120 },
+                    { nombre: "B1: Remo Inclinado con Barra", plan: "2 Sets | 8-12 Reps (RIR 4-5)", sets: 2, descansoSugerido: 120 }
+                ]},
+                { enfoque: "Pierna 2", subtitulo: "Semana de Descarga", ejercicios: [
+                    { nombre: "A1: Sentadilla Frontal (o Goblet)", plan: "2 Sets | 8-12 Reps (RIR 4-5)", sets: 2, descansoSugerido: 90 },
+                    { nombre: "B1: Hip Thrust (con Barra)", plan: "2 Sets | 8-12 Reps (RIR 4-5)", sets: 2, descansoSugerido: 90 }
+                ]},
+                { enfoque: "Torso 2", subtitulo: "Semana de Descarga", ejercicios: [
+                    { nombre: "A1: Press Inclinado (Mancuernas)", plan: "2 Sets | 8-12 Reps (RIR 4-5)", sets: 2, descansoSugerido: 90 },
+                    { nombre: "B1: Jalón al Pecho (Polea)", plan: "2 Sets | 10-15 Reps (RIR 4-5)", sets: 2, descansoSugerido: 90 }
+                ]}
+            ],
+            "Semana 8": [
+                { enfoque: "Pierna 1", subtitulo: "Meso 2 (Metabólico)", ejercicios: [
+                    { nombre: "A1: Sentadilla Trasera", plan: "4 Sets | 10-15 Reps (RIR 1-2)", sets: 4, descansoSugerido: 90 },
+                    { nombre: "B1: Peso Muerto Rumano (RDL)", plan: "3 Sets | 12-15 Reps (RIR 1-2)", sets: 3, descansoSugerido: 90 },
+                    { nombre: "C1: Zancada Búlgara", plan: "3 Sets | 12-15 Reps (RIR 1)", sets: 3, descansoSugerido: 60 },
+                    { nombre: "D1: Elevación Gemelos (de pie)", plan: "4 Sets | 15-20 Reps (RIR 1)", sets: 4, descansoSugerido: 60 },
+                    { nombre: "E1: Core (Crunch en polea)", plan: "3 Sets | 12-20 Reps (RIR 1)", sets: 3, descansoSugerido: 60 }
+                ]},
+                { enfoque: "Torso 1", subtitulo: "Meso 2 (Pecho y Brazos)", ejercicios: [
+                    { nombre: "A1: Press Banca con Barra", plan: "4 Sets | 8-12 Reps (RIR 1-2)", sets: 4, descansoSugerido: 120 },
+                    { nombre: "B1: Remo Inclinado con Barra", plan: "4 Sets | 10-15 Reps (RIR 1-2)", sets: 4, descansoSugerido: 90 },
+                    { nombre: "C1: Press Militar (OHP)", plan: "3 Sets | 8-12 Reps (RIR 1-2)", sets: 3, descansoSugerido: 90 },
+                    { nombre: "D1: Curl con Barra Z (Superset)", plan: "3 Sets | 12-20 Reps (RIR 1)", sets: 3, descansoSugerido: 60 },
+                    { nombre: "D2: Extensión Tríceps (Polea) (Superset)", plan: "3 Sets | 12-20 Reps (RIR 1)", sets: 3, descansoSugerido: 60 }
+                ]},
+                { enfoque: "Pierna 2", subtitulo: "Meso 2 (Piernas y Glúteos)", ejercicios: [
+                    { nombre: "A1: Sentadilla Goblet (con Pausa)", plan: "4 Sets | 10-15 Reps (RIR 1-2)", sets: 4, descansoSugerido: 90 },
+                    { nombre: "B1: Hip Thrust (con Barra)", plan: "4 Sets | 10-15 Reps (RIR 1-2)", sets: 4, descansoSugerido: 90 },
+                    { nombre: "C1: Curl Femoral con TRX", plan: "3 Sets | 15-25 Reps (RIR 1)", sets: 3, descansoSugerido: 60 },
+                    { nombre: "D1: Elevación Gemelos (Sentado)", plan: "4 Sets | 15-25 Reps (RIR 1)", sets: 4, descansoSugerido: 60 },
+                    { nombre: "E1: Core (Plancha lateral)", plan: "3 Sets | 60 seg c/lado (RIR 1)", sets: 3, descansoSugerido: 60 }
+                ]},
+                { enfoque: "Torso 2", subtitulo: "Meso 2 (Hombro y Brazos)", ejercicios: [
+                    { nombre: "A1: Press Inclinado (Mancuernas)", plan: "4 Sets | 10-15 Reps (RIR 1-2)", sets: 4, descansoSugerido: 90 },
+                    { nombre: "B1: Jalón al Pecho (Polea)", plan: "4 Sets | 12-15 Reps (RIR 1-2)", sets: 4, descansoSugerido: 90 },
+                    { nombre: "C1: Curl Martillo (Alterno) (Superset)", plan: "4 Sets | 10-15 c/brazo (RIR 1)", sets: 4, descansoSugerido: 60 },
+                    { nombre: "C2: 'Skullcrushers' (Rompecráneos)", plan: "4 Sets | 12-20 Reps (RIR 1)", sets: 4, descansoSugerido: 60 }
+                ]}
+            ],
+            "Semana 9": "Semana 8", "Semana 10": "Semana 8", "Semana 11": "Semana 8", "Semana 12": "Semana 8"
+        },
+        "Esposa": {
+            "Semana 1": [
+                { enfoque: "Pierna 1", subtitulo: "Meso 1 (Hipertrofia)", ejercicios: [
+                    { nombre: "A1: Hip Thrust (con Barra)", plan: "3 Sets | 10-15 Reps (RIR 2-3)", sets: 3, descansoSugerido: 90 },
+                    { nombre: "B1: Sentadilla Goblet", plan: "3 Sets | 10-15 Reps (RIR 2-3)", sets: 3, descansoSugerido: 90 },
+                    { nombre: "C1: Peso Muerto Rumano (RDL)", plan: "3 Sets | 12-15 Reps (RIR 2-3)", sets: 3, descansoSugerido: 90 },
+                    { nombre: "D1: Patada de Glúteo (Polea)", plan: "3 Sets | 12-20 Reps (RIR 1-2)", sets: 3, descansoSugerido: 60 },
+                    { nombre: "E1: Elevación Gemelos (de pie)", plan: "3 Sets | 15-20 Reps (RIR 1-2)", sets: 3, descansoSugerido: 60 }
+                ]},
+                { enfoque: "Torso 1", subtitulo: "Meso 1 (Definición)", ejercicios: [
+                    { nombre: "A1: Press Inclinado (Mancuernas)", plan: "3 Sets | 10-15 Reps (RIR 2-3)", sets: 3, descansoSugerido: 90 },
+                    { nombre: "B1: Remo TRX (o Polea Baja)", plan: "3 Sets | 10-15 Reps (RIR 2-3)", sets: 3, descansoSugerido: 90 },
+                    { nombre: "C1: Press Hombros (Mancuernas)", plan: "3 Sets | 10-15 Reps (RIR 2-3)", sets: 3, descansoSugerido: 90 },
+                    { nombre: "D1: Curl Bíceps (Tubos o Polea)", plan: "3 Sets | 12-20 Reps (RIR 1-2)", sets: 3, descansoSugerido: 60 },
+                    { nombre: "D2: Ext. Tríceps (Tubos o Polea)", plan: "3 Sets | 12-20 Reps (RIR 1-2)", sets: 3, descansoSugerido: 60 }
+                ]},
+                { enfoque: "Pierna 2", subtitulo: "Meso 1 (Hipertrofia)", ejercicios: [
+                    { nombre: "A1: Sentadilla (Barra o Goblet)", plan: "3 Sets | 10-15 Reps (RIR 2-3)", sets: 3, descansoSugerido: 90 },
+                    { nombre: "B1: Puente de Glúteo (con peso)", plan: "3 Sets | 12-15 Reps (RIR 2-3)", sets: 3, descansoSugerido: 90 },
+                    { nombre: "C1: Zancada Búlgara", plan: "3 Sets | 10-15 c/pierna (RIR 1-2)", sets: 3, descansoSugerido: 90 },
+                    { nombre: "D1: Abducción (con Tubos)", plan: "3 Sets | 15-25 Reps (RIR 1-2)", sets: 3, descansoSugerido: 60 },
+                    { nombre: "E1: Elevación Gemelos (Sentada)", plan: "3 Sets | 15-25 Reps (RIR 1-2)", sets: 3, descansoSugerido: 60 }
+                ]},
+                { enfoque: "Torso 2", subtitulo: "Meso 1 (Definición)", ejercicios: [
+                    { nombre: "A1: Push-ups (o Inclinadas)", plan: "3 Sets | 8-15 Reps (RIR 2-3)", sets: 3, descansoSugerido: 90 },
+                    { nombre: "B1: Jalón al Pecho (Polea)", plan: "3 Sets | 10-15 Reps (RIR 2-3)", sets: 3, descansoSugerido: 90 },
+                    { nombre: "C1: Elevaciones Laterales", plan: "3 Sets | 12-20 Reps (RIR 1-2)", sets: 3, descansoSugerido: 60 },
+                    { nombre: "D1: Remo al Mentón (Barra Z)", plan: "3 Sets | 12-15 Reps (RIR 1-2)", sets: 3, descansoSugerido: 60 },
+                    { nombre: "E1: Plancha (Abdominal)", plan: "3 Sets | 60 seg (RIR 1)", sets: 3, descansoSugerido: 60 }
+                ]}
+            ],
+            "Semana 2": "Semana 1", "Semana 3": "Semana 1", "Semana 4": "Semana 1", "Semana 5": "Semana 1", "Semana 6": "Semana 1",
+            "Semana 7": [
+                { enfoque: "Pierna 1", subtitulo: "Semana de Descarga", ejercicios: [
+                    { nombre: "A1: Hip Thrust (con Barra)", plan: "2 Sets | 10-15 Reps (RIR 4-5)", sets: 2, descansoSugerido: 90 },
+                    { nombre: "B1: Sentadilla Goblet", plan: "2 Sets | 10-15 Reps (RIR 4-5)", sets: 2, descansoSugerido: 90 }
+                ]},
+                { enfoque: "Torso 1", subtitulo: "Semana de Descarga", ejercicios: [
+                    { nombre: "A1: Press Inclinado (Mancuernas)", plan: "2 Sets | 10-15 Reps (RIR 4-5)", sets: 2, descansoSugerido: 90 },
+                    { nombre: "B1: Remo TRX (o Polea Baja)", plan: "2 Sets | 10-15 Reps (RIR 4-5)", sets: 2, descansoSugerido: 90 }
+                ]},
+                { enfoque: "Pierna 2", subtitulo: "Semana de Descarga", ejercicios: [
+                    { nombre: "A1: Sentadilla (Barra o Goblet)", plan: "2 Sets | 10-15 Reps (RIR 4-5)", sets: 2, descansoSugerido: 90 },
+                    { nombre: "B1: Puente de Glúteo (con peso)", plan: "2 Sets | 12-15 Reps (RIR 4-5)", sets: 2, descansoSugerido: 90 }
+                ]},
+                { enfoque: "Torso 2", subtitulo: "Semana de Descarga", ejercicios: [
+                    { nombre: "A1: Push-ups (o Inclinadas)", plan: "2 Sets | 8-15 Reps (RIR 4-5)", sets: 2, descansoSugerido: 90 },
+                    { nombre: "B1: Jalón al Pecho (Polea)", plan: "2 Sets | 10-15 Reps (RIR 4-5)", sets: 2, descansoSugerido: 90 }
+                ]}
+            ],
+            "Semana 8": [
+                { enfoque: "Pierna 1", subtitulo: "Meso 2 (Metabólico)", ejercicios: [
+                    { nombre: "A1: Hip Thrust (con Pausa)", plan: "4 Sets | 12-15 Reps (RIR 1-2)", sets: 4, descansoSugerido: 90 },
+                    { nombre: "B1: Sentadilla Goblet", plan: "3 Sets | 12-15 Reps (RIR 1-2)", sets: 3, descansoSugerido: 90 },
+                    { nombre: "C1: Peso Muerto Rumano (RDL)", plan: "3 Sets | 15-20 Reps (RIR 1-2)", sets: 3, descansoSugerido: 60 },
+                    { nombre: "D1: Patada de Glúteo (Polea)", plan: "3 Sets | 15-25 Reps (RIR 1)", sets: 3, descansoSugerido: 60 },
+                    { nombre: "E1: Elevación Gemelos (de pie)", plan: "3 Sets | 15-25 Reps (RIR 1)", sets: 3, descansoSugerido: 60 }
+                ]},
+                { enfoque: "Torso 1", subtitulo: "Meso 2 (Definición)", ejercicios: [
+                    { nombre: "A1: Press Inclinado (Mancuernas)", plan: "3 Sets | 12-15 Reps (RIR 1-2)", sets: 3, descansoSugerido: 90 },
+                    { nombre: "A2: Remo TRX (o Polea Baja) (Superset)", plan: "3 Sets | 12-15 Reps (RIR 1-2)", sets: 3, descansoSugerido: 90 },
+                    { nombre: "B1: Press Hombros (Mancuernas)", plan: "3 Sets | 12-15 Reps (RIR 1-2)", sets: 3, descansoSugerido: 90 },
+                    { nombre: "C1: Curl Bíceps (Tubos o Polea) (Superset)", plan: "3 Sets | 15-20 Reps (RIR 1-2)", sets: 3, descansoSugerido: 60 },
+                    { nombre: "C2: Ext. Tríceps (Tubos o Polea) (Superset)", plan: "3 Sets | 15-20 Reps (RIR 1-2)", sets: 3, descansoSugerido: 60 }
+                ]},
+                { enfoque: "Pierna 2", subtitulo: "Meso 2 (Hipertrofia)", ejercicios: [
+                    { nombre: "A1: Sentadilla (Barra o Goblet)", plan: "4 Sets | 10-15 Reps (RIR 1-2)", sets: 4, descansoSugerido: 90 },
+                    { nombre: "B1: Zancada Búlgara", plan: "3 Sets | 10-15 c/pierna (RIR 1-2)", sets: 3, descansoSugerido: 90 },
+                    { nombre: "C1: Puente de Glúteo (con peso)", plan: "3 Sets | 15-20 Reps (RIR 1)", sets: 3, descansoSugerido: 60 },
+                    { nombre: "D1: Elevación de Cadera Lateral", plan: "3 Sets | 15-25 c/lado (RIR 1)", sets: 3, descansoSugerido: 60 },
+                    { nombre: "E1: Elevación Gemelos (Sentada)", plan: "3 Sets | 15-25 Reps (RIR 1)", sets: 3, descansoSugerido: 60 }
+                ]},
+                { enfoque: "Torso 2", subtitulo: "Meso 2 (Definición)", ejercicios: [
+                    { nombre: "A1: Push-ups (o Inclinadas)", plan: "3 Sets | 10-20 Reps (RIR 1-2)", sets: 3, descansoSugerido: 90 },
+                    { nombre: "B1: Face Pulls (Polea o Tubos) (Superset)", plan: "3 Sets | 15-20 Reps (RIR 1-2)", sets: 3, descansoSugerido: 60 },
+                    { nombre: "B2: Plancha (Abdominal)", plan: "3 Sets | 60 seg (RIR 1)", sets: 3, descansoSugerido: 60 },
+                    { nombre: "C1: Curl Bíceps Inclinado", plan: "3 Sets | 12-15 Reps (RIR 1-2)", sets: 3, descansoSugerido: 60 }
+                ]}
+            ],
+            "Semana 9": "Semana 8", "Semana 10": "Semana 8", "Semana 11": "Semana 8", "Semana 12": "Semana 8"
+        }
+    };
+
+    // --- Variables de Estado de la App ---
+    let perfilActual = 'Esposo'; 
+    let enfoqueActual = ''; 
+    let semanaActualCache = 1; 
+    let indexActualCache = 0; 
+    let datosUsuario = {}; // Sincronizado con Firestore
+    let vistaActual = 'dashboard'; 
+    
+    let chartInstances = new Map(); // Almacena instancias de sparklines
+    let mainChartInstance; // Gráfico principal de estadísticas
+    
+    // --- Variables del Timer ---
+    let timerIntervalo;
+    let segundosRestantes;
+    let segundosTotales;
+    let toneSynth; 
+    let nextFocusElementId = null; // ID del input al que saltar tras el timer
+
+    // --- Elementos del DOM (se asignarán en initApp) ---
+    let dashboardView, sessionView, statsView, matrixContainer, exerciseList;
+    let tabEsposo, tabEsposa, backButton, statsBackButton, saveButton, statsToggleButton;
+    let sessionTitle, weekSelectorDisplay, prGridContainer, prErmContainer;
+    let snackbar, timerPresetModal, timerBar, timerDisplay, timerProgressBar, timerBarCancelButton;
+    let warmupButton, loadingModal, geminiResultModal, geminiResultTitle, geminiResultContent, geminiResultCloseButton;
+    let summaryModal, summaryModalTitle, summaryVolume, summaryReps, summaryNotesTextarea, summaryCloseButton;
+    
+    // --- NOMBRES DE TEMAS ---
+    const TEMA_ESPOSO = 'tema-esposo';
+    const TEMA_ESPOSA = 'tema-esposa';
+
+    /**
+     * Aplica el tema de color basado en el perfil.
+     */
+    function aplicarTema(perfil) {
+        const body = document.body;
+        if (perfil === 'Esposo') {
+            body.classList.remove(TEMA_ESPOSA);
+            body.classList.add(TEMA_ESPOSO);
+        } else if (perfil === 'Esposa') {
+            body.classList.remove(TEMA_ESPOSO);
+            body.classList.add(TEMA_ESPOSA);
+        }
+    }
+
+
+    /**
+     * Inicializa la app, Firebase y asigna los listeners de eventos.
+     * Se ejecuta cuando el DOM está listo.
+     */
+    async function initApp() {
+        try {
+            // Asignar elementos del DOM
+            dashboardView = document.getElementById('dashboard-view');
+            sessionView = document.getElementById('session-view');
+            statsView = document.getElementById('stats-view');
+            matrixContainer = document.getElementById('matrix-container');
+            exerciseList = document.getElementById('exercise-list');
+            tabEsposo = document.getElementById('tab-esposo');
+            tabEsposa = document.getElementById('tab-esposa');
+            backButton = document.getElementById('back-button');
+            statsBackButton = document.getElementById('stats-back-button');
+            saveButton = document.getElementById('save-button');
+            statsToggleButton = document.getElementById('stats-toggle-button');
+            sessionTitle = document.getElementById('session-title');
+            weekSelectorDisplay = document.getElementById('week-selector-display');
+            prGridContainer = document.getElementById('pr-grid-container');
+            prErmContainer = document.getElementById('pr-erm-container');
+            snackbar = document.getElementById('snackbar');
+            
+            // Timer DOM
+            timerPresetModal = document.getElementById('timer-preset-modal');
+            timerBar = document.getElementById('timer-bar');
+            timerDisplay = document.getElementById('timer-display');
+            timerProgressBar = document.getElementById('timer-progress-bar');
+            timerBarCancelButton = document.getElementById('timer-bar-cancel-button');
+
+            // Gemini DOM
+            warmupButton = document.getElementById('warmup-button');
+            loadingModal = document.getElementById('loading-modal');
+            geminiResultModal = document.getElementById('gemini-result-modal');
+            geminiResultTitle = document.getElementById('gemini-result-title');
+            geminiResultContent = document.getElementById('gemini-result-content');
+            geminiResultCloseButton = document.getElementById('gemini-result-close-button');
+
+            // Summary DOM
+            summaryModal = document.getElementById('summary-modal');
+            summaryModalTitle = document.getElementById('summary-modal-title');
+            summaryVolume = document.getElementById('summary-volume');
+            summaryReps = document.getElementById('summary-reps');
+            summaryNotesTextarea = document.getElementById('summary-notes-textarea');
+            summaryCloseButton = document.getElementById('summary-close-button');
+            
+            // Inicializar Firebase
+            app = initializeApp(firebaseConfig);
+            db = getFirestore(app);
+            auth = getAuth(app);
+            setLogLevel('error'); 
+
+            // Autenticar al usuario
+            await autenticarUsuario();
+
+            // Cargar datos (o crear datos por defecto)
+            await cargarDatos();
+
+            // Asignar Event Listeners
+            asignarEventListeners();
+            
+            // Inicializar sintetizador de sonido (con guard)
+            if (typeof Tone !== 'undefined' && Tone.Synth) {
+                toneSynth = new Tone.Synth().toDestination();
+            } else {
+                console.warn("Tone.js no está cargado. El sonido del timer está desactivado.");
+            }
+            
+            // Aplicar tema inicial
+            aplicarTema(perfilActual);
+            
+            // Mostrar el dashboard inicial
+            mostrarDashboard(perfilActual);
+
+        } catch (error) {
+            console.error("Error fatal al inicializar la app:", error);
+            document.body.innerHTML = `<h1>Error al cargar la app.</h1><p>${error.message}</p>`;
+        }
+    }
+
+    /**
+     * Autentica al usuario (anónimamente o con token)
+     */
+    async function autenticarUsuario() {
+        return new Promise((resolve, reject) => {
+            onAuthStateChanged(auth, async (user) => {
+                if (user) {
+                    console.log("Usuario ya autenticado:", user.uid);
+                    userId = user.uid;
+                    resolve(user);
+                } else if (initialAuthToken) {
+                    try {
+                        const userCredential = await signInWithCustomToken(auth, initialAuthToken);
+                        userId = userCredential.user.uid;
+                        console.log("Usuario autenticado con token:", userId);
+                        resolve(userCredential.user);
+                    } catch (error) {
+                        console.error("Error al autenticar con token:", error);
+                        reject(error);
+                    }
+                } else {
+                    try {
+                        const userCredential = await signInAnonymously(auth);
+                        userId = userCredential.user.uid;
+                        console.log("Usuario autenticado anónimamente:", userId);
+                        resolve(userCredential.user);
+                    } catch (error) {
+                        console.error("Error al autenticar anónimamente:", error);
+                        reject(error);
+                    }
+                }
+            });
+        });
+    }
+    
+    /**
+     * Asigna todos los event listeners de la UI
+     */
+    function asignarEventListeners() {
+        // Clics en Pestañas (con auto-guardado)
+        tabEsposo.onclick = () => {
+            guardarSesionActivaSiEsNecesario();
+            mostrarDashboard('Esposo');
+        };
+        tabEsposa.onclick = () => {
+            guardarSesionActivaSiEsNecesario();
+            mostrarDashboard('Esposa');
+        };
+        
+        // Botones "Volver" (con auto-guardado)
+        backButton.onclick = () => {
+            guardarSesionActivaSiEsNecesario();
+            mostrarDashboard(perfilActual);
+        };
+        statsBackButton.onclick = () => {
+            mostrarDashboard(perfilActual);
+        };
+
+        // Botón de Guardado Explícito
+        saveButton.onclick = () => {
+            guardarEntrenamiento(); // El resumen se maneja dentro
+        };
+        
+        // Botón de Estadísticas (con auto-guardado)
+        statsToggleButton.onclick = () => {
+            guardarSesionActivaSiEsNecesario();
+            mostrarEstadisticas();
+        };
+        
+        // --- Listeners del Timer ---
+        timerPresetModal.onclick = (e) => {
+            if (e.target === timerPresetModal) { 
+                cancelarTimerModal();
+            }
+        };
+        
+        document.getElementById('timer-preset-cancel-button').onclick = cancelarTimerModal;
+        
+        document.querySelectorAll('.timer-preset-button').forEach(button => {
+            button.onclick = () => {
+                const tiempo = parseInt(button.dataset.time);
+                iniciarTimer(tiempo);
+                timerPresetModal.style.display = 'none';
+            };
+        });
+        
+        timerBarCancelButton.onclick = cancelarTimer;
+
+        // --- Listeners de IA (Gemini) ---
+        warmupButton.onclick = manejarSugerenciaCalentamiento;
+        
+        geminiResultCloseButton.onclick = () => {
+            geminiResultModal.style.display = 'none';
+        };
+        geminiResultModal.onclick = (e) => {
+            if (e.target === geminiResultModal) {
+                geminiResultModal.style.display = 'none';
+            }
+        };
+
+        // --- Listeners del Resumen ---
+        summaryCloseButton.onclick = () => {
+            guardarNotasDeSesion();
+            summaryModal.style.display = 'none';
+            mostrarDashboard(perfilActual); // Vuelve al dashboard después de cerrar
+        };
+    }
+
+    /**
+     * Carga los datos del usuario desde Firestore o crea un documento por defecto.
+     * Incluye la lógica de MIGRACIÓN DE DATOS V1 -> V2.
+     */
+    async function cargarDatos() {
+        const docRef = doc(db, "artifacts", appId, "users", userId);
+        const docSnap = await getDoc(docRef);
+
+        let debeGuardar = false;
+
+        if (docSnap.exists()) {
+            console.log("Datos encontrados en Firestore.");
+            datosUsuario = docSnap.data();
+            
+            // **Rutina de Migración V1 -> V2: Introducir ejercicioID y plan editable**
+            if (!datosUsuario.Esposo.planEjercicios) {
+                console.log("Migrando datos de V1 a V2...");
+                datosUsuario = await migrarDatosV1aV2(datosUsuario);
+                debeGuardar = true;
+            }
+
+            // Rutinas de migración futuras (ej. V2 -> V3) pueden ir aquí...
+
+        } else {
+            console.log("No se encontraron datos en Firestore. Creando documento V2 por defecto...");
+            datosUsuario = crearDatosPorDefectoV2();
+            debeGuardar = true;
+        }
+        
+        if (debeGuardar) {
+            await setDoc(docRef, datosUsuario);
+            console.log("Migración/Creación completada y guardada en Firestore.");
+        }
+
+        perfilActual = datosUsuario.perfilActivo || 'Esposo';
+    }
+
+    /**
+     * Genera la estructura de datos inicial para un usuario nuevo (V2).
+     */
+    function crearDatosPorDefectoV2() {
+        let datosNuevos = {
+            perfilActivo: "Esposo",
+            Esposo: {
+                semanaActual: 1,
+                proximoEntrenamientoIndex: 0,
+                registrosPorEjercicio: {}, // Historial por ID
+                notas: {}, // Notas por S{n}-Enfoque
+                planEjercicios: {}, // DB de ejercicios {id: {nombreVisible, ...}}
+                planSemanal: {} // Plan { "Semana 1": [{enfoque, ejercicios: [id1, id2]}] }
+            },
+            Esposa: {
+                semanaActual: 1,
+                proximoEntrenamientoIndex: 0,
+                registrosPorEjercicio: {},
+                notas: {},
+                planEjercicios: {},
+                planSemanal: {}
+            }
+        };
+        
+        // Poblar el plan por defecto para ambos perfiles
+        ["Esposo", "Esposa"].forEach(perfil => {
+            const planAntiguo = planMaestroPorDefecto[perfil];
+            const planEjerciciosNuevo = datosNuevos[perfil].planEjercicios;
+            const planSemanalNuevo = datosNuevos[perfil].planSemanal;
+            
+            // Mapea nombres a IDs para reutilizar IDs si el ejercicio es el mismo
+            let nombreAIdMap = new Map();
+
+            for (const semanaKey in planAntiguo) { // "Semana 1", "Semana 2", ...
+                const planDiaAntiguo = planAntiguo[semanaKey];
+                
+                if (typeof planDiaAntiguo === 'string') {
+                    // Es un alias (ej. "Semana 2": "Semana 1")
+                    planSemanalNuevo[semanaKey] = planDiaAntiguo;
+                } else {
+                    // Es un array de días
+                    planSemanalNuevo[semanaKey] = planDiaAntiguo.map(dia => {
+                        return {
+                            enfoque: dia.enfoque,
+                            subtitulo: dia.subtitulo,
+                            ejercicios: dia.ejercicios.map(ej => {
+                                let id = nombreAIdMap.get(ej.nombre);
+                                if (!id) {
+                                    id = crypto.randomUUID();
+                                    nombreAIdMap.set(ej.nombre, id);
+                                    // Añadir a la DB de ejercicios
+                                    planEjerciciosNuevo[id] = {
+                                        ejercicioID: id,
+                                        nombreVisible: ej.nombre,
+                                        planOriginal: ej.plan, // Guardar el plan original
+                                        descansoSugerido: ej.descansoSugerido || 90,
+                                        esBilateral: true, // Por defecto
+                                        setsDefault: ej.sets
+                                    };
+                                }
+                                return id; // Devuelve el ID para el plan semanal
+                            })
+                        };
+                    });
+                }
+            }
+        });
+
+        return datosNuevos;
+    }
+    
+    /**
+     * Lógica de migración de V1 (plan en código, historial por nombre) 
+     * a V2 (plan en DB, historial por ejercicioID).
+     */
+    async function migrarDatosV1aV2(datosAntiguos) {
+        console.log("Iniciando migración V1 -> V2");
+        let datosNuevos = crearDatosPorDefectoV2(); // Crea la nueva estructura V2
+
+        // Migrar datos de perfiles (semana, índice)
+        ["Esposo", "Esposa"].forEach(perfil => {
+            if (datosAntiguos[perfil]) {
+                datosNuevos[perfil].semanaActual = datosAntiguos[perfil].semanaActual || 1;
+                datosNuevos[perfil].proximoEntrenamientoIndex = datosAntiguos[perfil].proximoEntrenamientoIndex || 0;
+                datosNuevos[perfil].notas = datosAntiguos[perfil].notas || {};
+            }
+
+            // Migrar historial de registros (El paso más complejo)
+            const registrosAntiguos = datosAntiguos[perfil]?.registrosAnteriores;
+            if (!registrosAntiguos) return;
+
+            const planEjercicios = datosNuevos[perfil].planEjercicios;
+            // Crear un mapa inverso de nombre -> ID
+            const nombreAIdMap = new Map(Object.values(planEjercicios).map(ej => [ej.nombreVisible, ej.ejercicioID]));
+
+            for (const claveSesion in registrosAntiguos) {
+                // claveSesion es "S1-Pierna 1"
+                const semanaMatch = claveSesion.match(/S(\d+)-/);
+                const semana = semanaMatch ? parseInt(semanaMatch[1]) : 0;
+                
+                const ejerciciosSesionAntigua = registrosAntiguos[claveSesion];
+                for (const nombreEjercicio in ejerciciosSesionAntigua) {
+                    const ejercicioID = nombreAIdMap.get(nombreEjercicio);
+                    if (ejercicioID) {
+                        if (!datosNuevos[perfil].registrosPorEjercicio[ejercicioID]) {
+                            datosNuevos[perfil].registrosPorEjercicio[ejercicioID] = [];
+                        }
+                        
+                        const registroAntiguo = ejerciciosSesionAntigua[nombreEjercicio];
+                        // Adaptar al nuevo formato de historial
+                        datosNuevos[perfil].registrosPorEjercicio[ejercicioID].push({
+                            fecha: new Date(new Date().setDate(new Date().getDate() - (12-semana)*7)).toISOString(), // Fecha estimada
+                            semana: semana,
+                            peso: registroAntiguo.peso,
+                            reps: Array.isArray(registroAntiguo.reps) ? registroAntiguo.reps : [],
+                            modo: 'bilateral',
+                            descansos: [], // No se registraba antes
+                            notas: datosNuevos[perfil].notas[claveSesion] || ""
+                        });
+                    } else {
+                        console.warn(`No se encontró ID para el ejercicio antiguo: ${nombreEjercicio}`);
+                    }
+                }
+            }
+        });
+
+        console.log("Migración V2 completada.");
+        return datosNuevos;
+    }
+
+    
+    /**
+     * Resuelve el plan de entrenamiento para una semana específica (maneja alias).
+     * LEE DESDE datosUsuario (FIRESTORE)
+     */
+    function obtenerPlanSemanal(perfil, semana) {
+        const planSemanal = datosUsuario[perfil].planSemanal;
+        if (!planSemanal) return []; // Fallback si no hay plan
+        
+        const claveSemana = `Semana ${semana}`;
+        let planDia = planSemanal[claveSemana];
+        
+        if (!planDia) {
+            console.warn(`No se encontró plan para ${perfil} - ${claveSemana}. Usando Semana 1.`);
+            planDia = planSemanal["Semana 1"];
+        }
+
+        // Resuelve alias (ej. "Semana 2": "Semana 1")
+        if (typeof planDia === 'string') {
+            planDia = planSemanal[planDia];
+        }
+        
+        return planDia || []; // Devuelve el array de días
+    }
+
+    /**
+     * Obtiene los detalles de un ejercicio (nombre, sets, etc.) desde el planEjercicios
+     */
+    function obtenerDetallesEjercicio(perfil, ejercicioID) {
+        return datosUsuario[perfil].planEjercicios[ejercicioID];
+    }
+
+    /**
+     * Muestra la pantalla del Dashboard (Matriz 2x2) para un perfil
+     */
+    function mostrarDashboard(perfil) {
+        perfilActual = perfil;
+        vistaActual = 'dashboard';
+        
+        // ¡NUEVO! Aplicar el tema de color
+        aplicarTema(perfil);
+        
+        datosUsuario.perfilActivo = perfil;
+        actualizarFirestore(); // Guarda el perfil activo
+        
+        const datosPerfil = datosUsuario[perfil];
+        const semana = datosPerfil.semanaActual;
+        const proximoIndex = datosPerfil.proximoEntrenamientoIndex || 0;
+        
+        matrixContainer.innerHTML = ''; 
+        
+        tabEsposo.classList.toggle('active', perfil === 'Esposo');
+        tabEsposa.classList.toggle('active', perfil === 'Esposa');
+        weekSelectorDisplay.textContent = `Semana ${semana}`;
+
+        const planSemanal = obtenerPlanSemanal(perfil, semana);
+        if (!planSemanal) return;
+
+        planSemanal.forEach((dia, index) => {
+            const cell = document.createElement('button');
+            cell.className = 'matrix-cell';
+            
+            if (index === proximoIndex) {
+                cell.classList.add('highlight');
+            }
+
+            cell.innerHTML = `
+                <span class="matrix-cell-title">${dia.enfoque}</span>
+                <span class="matrix-cell-subtitle">${dia.subtitulo}</span>
+            `;
+            
+            cell.onclick = () => mostrarSesion(perfil, dia.enfoque, semana, index);
+            matrixContainer.appendChild(cell);
+        });
+
+        dashboardView.style.display = 'block';
+        sessionView.style.display = 'none';
+        statsView.style.display = 'none';
+    }
+
+    /**
+     * Muestra la pantalla de la Sesión de Entrenamiento (Lógica V2)
+     */
+    function mostrarSesion(perfil, enfoque, semana, index) {
+        perfilActual = perfil;
+        enfoqueActual = enfoque;
+        semanaActualCache = semana;
+        indexActualCache = index;
+        vistaActual = 'session';
+        
+        exerciseList.innerHTML = ''; 
+        sessionTitle.textContent = enfoque; 
+
+        const planSemanal = obtenerPlanSemanal(perfil, semana);
+        const dia = planSemanal.find(d => d.enfoque === enfoque);
+        if (!dia) return; 
+
+        // Registros anteriores de este perfil
+        const registrosPerfil = datosUsuario[perfil].registrosPorEjercicio;
+        const claveRegistroActual = `S${semana}-${enfoque}`;
+        
+        dia.ejercicios.forEach((ejercicioID, idx) => {
+            const ejercicio = obtenerDetallesEjercicio(perfil, ejercicioID);
+            if (!ejercicio) {
+                console.error(`Ejercicio con ID ${ejercicioID} no encontrado en planEjercicios.`);
+                return;
+            }
+
+            const card = document.createElement('div');
+            card.className = 'exercise-card';
+            card.id = `card-${ejercicioID}`;
+            
+            const historialEjercicio = registrosPerfil[ejercicioID] || [];
+            const regAnterior = historialEjercicio.length > 0 ? historialEjercicio[historialEjercicio.length - 1] : {};
+            
+            // Registros actuales (si ya se llenaron hoy)
+            // MODIFICADO: Usar el formato correcto que incluye 'reps: { I: [], D: [] }'
+            const regActual = datosUsuario[perfil].registrosAnteriores?.[claveRegistroActual]?.[ejercicio.nombreVisible] || {};
+
+            // --- Formatear texto de "ANTERIOR" ---
+            let textoAnterior = '---';
+            if (regAnterior.peso) {
+                if (regAnterior.modo === 'unilateral') {
+                    textoAnterior = `${regAnterior.peso}kg | I: ${regAnterior.reps.I.join('-')} | D: ${regAnterior.reps.D.join('-')}`;
+                } else {
+                    textoAnterior = `${regAnterior.peso}kg | Reps: ${regAnterior.reps.join('-')}`;
+                }
+            }
+            
+            // --- Hint de PR ---
+            const { mejorPeso } = calcularPRs(historialEjercicio, 8); // e.g., PR 8
+            const hintPR = `Última vez: <strong>${regAnterior.peso || 'N/A'} kg</strong> | PR (8r): <strong>${mejorPeso} kg</strong>`;
+
+            // --- Construir la tabla de inputs ---
+            let headersHTML = '<th>REPS</th>';
+            let inputsPesoHTML = `<td><input type="tel" class="log-input peso-input" id="peso-${ejercicioID}" placeholder="kg" value="${regActual.peso || regAnterior.peso || ''}" inputmode="decimal" data-ejercicio-id="${ejercicioID}" onfocus="this.select()"></td>`;
+            let colspanPeso = ejercicio.setsDefault;
+
+            let inputsRepsBilateralHTML = '';
+            let inputsRepsUnilateral_I_HTML = '';
+            let inputsRepsUnilateral_D_HTML = '';
+            
+            for (let i = 0; i < ejercicio.setsDefault; i++) {
+                // MODIFICADO: Leer reps del formato correcto
+                const repActualB = (ejercicio.esBilateral && regActual.reps) ? (regActual.reps[i] || '') : '';
+                const repActualI = (!ejercicio.esBilateral && regActual.reps?.I) ? (regActual.reps.I[i] || '') : '';
+                const repActualD = (!ejercicio.esBilateral && regActual.reps?.D) ? (regActual.reps.D[i] || '') : '';
+                
+                headersHTML += `<th>S${i + 1}</th>`;
+                
+                // Definir el ID del próximo foco
+                let nextFocusId = null;
+                const esUltimoSet = (i === ejercicio.setsDefault - 1);
+                
+                if (esUltimoSet) {
+                    const proximoEjercicio = dia.ejercicios[idx + 1];
+                    if (proximoEjercicio) {
+                        // Foco al peso del siguiente ejercicio
+                        nextFocusId = `peso-${proximoEjercicio}`;
+                    } else {
+                        // Foco al botón de guardar
+                        nextFocusId = `save-button`;
+                    }
+                } else {
+                    // Foco al siguiente set (bilateral)
+                    nextFocusId = `reps-B-${ejercicioID}-${i + 1}`;
+                }
+                
+                // Chequear Superserie (mismo prefijo A1/A2, B1/B2)
+                const nombreMatch = ejercicio.nombreVisible.match(/^([A-Z]\d+):/);
+                let esSuperset = false;
+                if (nombreMatch) {
+                    const proximoEjercicioID = dia.ejercicios[idx + 1];
+                    if (proximoEjercicioID) {
+                        const proximoEjercicio = obtenerDetallesEjercicio(perfil, proximoEjercicioID);
+                        const proximoNombreMatch = proximoEjercicio.nombreVisible.match(/^([A-Z]\d+):/);
+                        if (proximoNombreMatch && proximoNombreMatch[1].charAt(0) === nombreMatch[1].charAt(0)) {
+                            esSuperset = true;
+                            // Si es superset y último set, el foco va al *primer set* del siguiente ejercicio
+                            if (esUltimoSet) {
+                                nextFocusId = `reps-B-${proximoEjercicioID}-0`; // Asumiendo B, se ajustará para Uni
+                            }
+                        }
+                    }
+                }
+
+                // IDs únicos para Bilateral y Unilateral
+                const idB = `reps-B-${ejercicioID}-${i}`;
+                const idI = `reps-I-${ejercicioID}-${i}`;
+                const idD = `reps-D-${ejercicioID}-${i}`;
+                
+                // IDs de próximo foco para Unilateral
+                let nextFocusIdB = nextFocusId;
+                let nextFocusIdI = `reps-D-${ejercicioID}-${i}`; // De I salta a D
+                let nextFocusIdD = nextFocusId; // De D salta al siguiente ejercicio/set
+                
+                if (esSuperset && esUltimoSet) {
+                    const proximoEjercicioID = dia.ejercicios[idx + 1];
+                    const proximoEjercicio = obtenerDetallesEjercicio(perfil, proximoEjercicioID);
+                    const nextFocusBase = `reps-${proximoEjercicio.esBilateral ? 'B' : 'I'}-${proximoEjercicioID}-0`;
+                    nextFocusIdB = nextFocusBase;
+                    nextFocusIdD = nextFocusBase;
+                } else if (!esUltimoSet) {
+                    nextFocusIdI = `reps-I-${ejercicioID}-${i+1}`; // De I-S1 a I-S2
+                    nextFocusIdD = `reps-D-${ejercicioID}-${i+1}`; // De D-S1 a D-S2
+                }
+
+                inputsRepsBilateralHTML += `<td><input type="tel" class="log-input set-input" id="${idB}" placeholder="0" value="${repActualB}" inputmode="decimal" data-ejercicio-id="${ejercicioID}" data-set-index="${i}" data-lado="B" data-es-superset="${esSuperset}" data-next-focus-id="${nextFocusIdB}" onfocus="this.select()"></td>`;
+                inputsRepsUnilateral_I_HTML += `<td><input type="tel" class="log-input set-input" id="${idI}" placeholder="0" value="${repActualI}" inputmode="decimal" data-ejercicio-id="${ejercicioID}" data-set-index="${i}" data-lado="I" data-es-superset="false" data-next-focus-id="${nextFocusIdI}" onfocus="this.select()"></td>`;
+                inputsRepsUnilateral_D_HTML += `<td><input type="tel" class="log-input set-input" id="${idD}" placeholder="0" value="${repActualD}" inputmode="decimal" data-ejercicio-id="${ejercicioID}" data-set-index="${i}" data-lado="D" data-es-superset="${esSuperset}" data-next-focus-id="${nextFocusIdD}" onfocus="this.select()"></td>`;
+            }
+
+            card.innerHTML = `
+                <div class="exercise-header">
+                    <div class="exercise-title-container">
+                        <button class="edit-button" data-ejercicio-id="${ejercicioID}">✏️</button>
+                        <button class="substitute-button" data-ejercicio-id="${ejercicioID}">🔄</button>
+                        <button class="save-edit-button" data-ejercicio-id="${ejercicioID}" style="display: none;">✔️</button>
+                        <span class="exercise-title" id="title-${ejercicioID}">${ejercicio.nombreVisible}</span>
+                    </div>
+                    <span class="timer-button">⏱️</span>
+                </div>
+                <div class="exercise-pr-hint">${hintPR}</div>
+                <div class="exercise-plan" id="plan-${ejercicioID}">${ejercicio.planOriginal}</div>
+                
+                <span class="history-chip" data-ejercicio-id="${ejercicioID}">Historial ⌄</span>
+                <div class="history-panel" id="history-${ejercicioID}">
+                    <div class="history-strip" id="history-strip-${ejercicioID}"></div>
+                    <div class="sparkline-container">
+                        <canvas id="sparkline-${ejercicioID}"></canvas>
+                    </div>
+                </div>
+                
+                <div class="sets-editor" id="sets-editor-${ejercicioID}">
+                    <button class="set-adjust-button" data-action="decrease">-</button>
+                    <span class="sets-display" id="sets-display-${ejercicioID}">${ejercicio.setsDefault} Sets</span>
+                    <button class="set-adjust-button" data-action="increase">+</button>
+                    <div class="unilateral-toggle">
+                        <label for="tipo-${ejercicioID}">Tipo:</label>
+                        <select id="tipo-${ejercicioID}">
+                            <option value="bilateral" ${ejercicio.esBilateral ? 'selected' : ''}>Bilateral</option>
+                            <option value="unilateral" ${!ejercicio.esBilateral ? 'selected' : ''}>Unilateral</option>
+                        </select>
+                    </div>
+                </div>
+                
+                <div class="log-container" id="log-container-${ejercicioID}">
+                    <table class="log-table">
+                        <thead>
+                            <tr>
+                                <td>ANTERIOR</td>
+                                <td colspan="${colspanPeso}" class="log-previous">${textoAnterior}</td>
+                            </tr>
+                            <tr>
+                                <td>PESO (Hoy)</td>
+                                ${inputsPesoHTML}
+                            </tr>
+                            <tr>
+                                ${headersHTML}
+                            </tr>
+                        </thead>
+                        <tbody id="reps-tbody-${ejercicioID}">
+                            <tr class="bilateral-row" ${ejercicio.esBilateral ? '' : 'style="display: none;"'}>
+                                <td></td> <!-- Celda vacía para alinear con PESO -->
+                                ${inputsRepsBilateralHTML}
+                            </tr>
+                            <tr class="unilateral-row" ${!ejercicio.esBilateral ? '' : 'style="display: none;"'}>
+                                <td>I</td> <!-- Izquierda -->
+                                ${inputsRepsUnilateral_I_HTML}
+                            </tr>
+                            <tr class="unilateral-row" ${!ejercicio.esBilateral ? '' : 'style="display: none;"'}>
+                                <td>D</td> <!-- Derecha -->
+                                ${inputsRepsUnilateral_D_HTML}
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            `;
+            
+            // --- Asignar Listeners ---
+            card.querySelector('.timer-button').onclick = () => {
+                // Abre el modal de descanso manual
+                abrirModalDescanso(null, ejercicio.descansoSugerido);
+            };
+            card.querySelector('.substitute-button').onclick = (e) => {
+                const id = e.currentTarget.dataset.ejercicioId;
+                manejarSustitucionEjercicio(id);
+            };
+            card.querySelector('.edit-button').onclick = (e) => {
+                const id = e.currentTarget.dataset.ejercicioId;
+                iniciarModoEdicion(id);
+            };
+            card.querySelector('.history-chip').onclick = (e) => {
+                const id = e.currentTarget.dataset.ejercicioId;
+                toggleHistorial(id);
+            };
+            
+            // Listeners de auto-avance y timer
+            card.querySelectorAll('.log-input.set-input').forEach(input => {
+                // Al entrar, cancelar timer (AC)
+                input.onfocus = (e) => {
+                    e.target.select(); // AC: Seleccionar todo
+                    cancelarTimer();
+                };
+                // Al salir, iniciar timer (AC)
+                input.onblur = (e) => {
+                    handleRepInputBlur(e.target);
+                };
+                // Opcional: 'Enter' key también dispara el blur
+                input.onkeydown = (e) => {
+                    if (e.key === 'Enter') {
+                        e.preventDefault();
+                        e.target.blur();
+                    }
+                };
+                // Long-press (AC)
+                let pressTimer = null;
+                input.addEventListener('touchstart', (e) => {
+                    pressTimer = setTimeout(() => {
+                        pressTimer = null;
+                        handleRepLongPress(e.target);
+                    }, 1000); // 1 segundo para long press
+                });
+                input.addEventListener('touchend', () => {
+                    if (pressTimer) {
+                        clearTimeout(pressTimer);
+                        pressTimer = null;
+                    }
+                });
+            });
+            
+            exerciseList.appendChild(card);
+        });
+        
+        dashboardView.style.display = 'none';
+        sessionView.style.display = 'block';
+        statsView.style.display = 'none';
+    }
+    
+    /**
+     * Maneja el evento blur (salir del input) de una casilla de repetición.
+     * Esta es la función NÚCLEO del flujo de sesión.
+     */
+    function handleRepInputBlur(inputElement) {
+        // Si el timer ya está corriendo, no hacer nada (el onfocus ya lo canceló)
+        if (timerIntervalo) return;
+        
+        // Si el input está vacío, no hacer nada
+        if (inputElement.value.trim() === "") {
+            return;
+        }
+
+        const { ejercicioId, setIndex, lado, esSuperset, nextFocusId } = inputElement.dataset;
+        const esSupersetBool = (esSuperset === 'true');
+        const esBilateral = (lado === 'B');
+        
+        // Lógica de superserie (AC)
+        if (esSupersetBool) {
+            // Si es C1, saltar a C2 sin timer
+            if (esBilateral || lado === 'D') { // Solo el último input de la superserie dispara el timer
+                const nextElement = document.getElementById(nextFocusId);
+                if (nextElement) {
+                    nextElement.focus();
+                    nextElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+                return; // No hay timer entre C1 y C2
+            }
+        }
+        
+        // Si NO es superserie, o es la última parte (C2) de una, abrir modal de descanso
+        const ejercicio = obtenerDetallesEjercicio(perfilActual, ejercicioId);
+        nextFocusElementId = nextFocusId; // Guardar globalmente para el timer
+        abrirModalDescanso(nextFocusId, ejercicio.descansoSugerido);
+    }
+
+    /**
+     * Maneja el long-press en un input de reps para duplicar el set anterior.
+     */
+    function handleRepLongPress(inputElement) {
+        const { ejercicioId, setIndex, lado } = inputElement.dataset;
+        const setIndexNum = parseInt(setIndex);
+
+        if (setIndexNum > 0) {
+            const prevSetIndex = setIndexNum - 1;
+            const prevInputId = `reps-${lado}-${ejercicioId}-${prevSetIndex}`;
+            const prevInputElement = document.getElementById(prevInputId);
+            
+            if (prevInputElement && prevInputElement.value) {
+                inputElement.value = prevInputElement.value;
+                mostrarSnackbar(`Set ${prevSetIndex + 1} duplicado`, false);
+                
+                // Disparar el blur para iniciar el timer (AC)
+                inputElement.blur();
+            }
+        }
+    }
+
+    /**
+     * Muestra el modal de selección de descanso.
+     */
+    function abrirModalDescanso(nextFocusId, descansoSugerido = 90) {
+        // Guardar el próximo foco
+        nextFocusElementId = nextFocusId; 
+        
+        // Quitar sugerencias anteriores
+        document.querySelectorAll('.timer-preset-button.suggested').forEach(btn => {
+            btn.classList.remove('suggested');
+        });
+        
+        // Resaltar sugerencia (AC)
+        const suggestedButton = document.querySelector(`.timer-preset-button[data-time="${descansoSugerido}"]`);
+        if (suggestedButton) {
+            suggestedButton.classList.add('suggested');
+        }
+
+        timerPresetModal.style.display = 'flex';
+    }
+    
+    /**
+     * Cierra el modal de descanso y maneja el foco.
+     */
+    function cancelarTimerModal() {
+        timerPresetModal.style.display = 'none';
+        // Si el usuario salta el descanso, enfocar el siguiente input
+        const nextElement = document.getElementById(nextFocusElementId);
+        if (nextElement) {
+            nextElement.focus();
+            nextElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        nextFocusElementId = null; // Limpiar
+    }
+    
+    /**
+     * Muestra la pantalla de Estadísticas (V2)
+     */
+    function mostrarEstadisticas() {
+        vistaActual = 'stats';
+        const datosPerfil = datosUsuario[perfilActual];
+        const registros = datosPerfil.registrosPorEjercicio; // V2
+        const planEjercicios = datosPerfil.planEjercicios; // V2
+
+        // 1. Calcular Volumen Semanal y PRs
+        const volumenSemanal = {};
+        const prsPeso = {}; // Mejores marcas (Peso)
+        const prsE1RM = {}; // Mejores e1RM
+        const tendenciasE1RM = {}; // Tendencia 4 semanas
+
+        for (const ejercicioID in registros) {
+            const historial = registros[ejercicioID];
+            if (historial.length === 0) continue;
+
+            prsPeso[ejercicioID] = 0;
+            prsE1RM[ejercicioID] = 0;
+            let e1RMsSemanales = {}; // { 1: [100, 102], 2: [105] }
+
+            historial.forEach(sesion => {
+                const semana = sesion.semana || 0;
+                if (semana === 0) return;
+
+                if (!volumenSemanal[semana]) volumenSemanal[semana] = 0;
+                if (!e1RMsSemanales[semana]) e1RMsSemanales[semana] = [];
+                
+                const peso = parseFloat(sesion.peso) || 0;
+                if (peso > (prsPeso[ejercicioID] || 0)) {
+                    prsPeso[ejercicioID] = peso;
+                }
+
+                let volumenSesion = 0;
+                let mejorE1RMSesion = 0;
+
+                if (sesion.modo === 'unilateral') {
+                    sesion.reps.I.forEach(rep => {
+                        const r = parseInt(rep) || 0;
+                        volumenSesion += peso * r;
+                        const e1rm = calcularEpley(peso, r);
+                        if (e1rm > mejorE1RMSesion) mejorE1RMSesion = e1rm;
+                    });
+                    sesion.reps.D.forEach(rep => {
+                        const r = parseInt(rep) || 0;
+                        volumenSesion += peso * r;
+                        const e1rm = calcularEpley(peso, r);
+                        if (e1rm > mejorE1RMSesion) mejorE1RMSesion = e1rm;
+                    });
+                } else {
+                    sesion.reps.forEach(rep => {
+                        const r = parseInt(rep) || 0;
+                        volumenSesion += peso * r;
+                        const e1rm = calcularEpley(peso, r);
+                        if (e1rm > mejorE1RMSesion) mejorE1RMSesion = e1rm;
+                    });
+                }
+                
+                volumenSemanal[semana] += volumenSesion;
+                if (mejorE1RMSesion > 0) {
+                    e1RMsSemanales[semana].push(mejorE1RMSesion);
+                }
+                if (mejorE1RMSesion > (prsE1RM[ejercicioID] || 0)) {
+                    prsE1RM[ejercicioID] = Math.round(mejorE1RMSesion);
+                }
+            });
+            
+            // Calcular tendencia
+            const semanaActual = datosPerfil.semanaActual;
+            const semanasAtras = [semanaActual-1, semanaActual-2, semanaActual-3, semanaActual-4];
+            const e1RMsRecientes = semanasAtras.map(s => {
+                const e1rms = e1RMsSemanales[s];
+                if (e1rms && e1rms.length > 0) {
+                    return e1rms.reduce((a, b) => a + b, 0) / e1rms.length; // Promedio de la semana
+                }
+                return 0;
+            }).filter(avg => avg > 0);
+            
+            if (e1RMsRecientes.length >= 2) {
+                const ultimo = e1RMsRecientes[0];
+                const promedioAnterior = e1RMsRecientes.slice(1).reduce((a, b) => a + b, 0) / (e1RMsRecientes.length - 1);
+                const cambio = (ultimo - promedioAnterior) / promedioAnterior;
+                if (cambio > 0.02) tendenciasE1RM[ejercicioID] = 'up'; // +2%
+                else if (cambio < -0.02) tendenciasE1RM[ejercicioID] = 'down'; // -2%
+                else tendenciasE1RM[ejercicioID] = 'neutral';
+            } else {
+                tendenciasE1RM[ejercicioID] = 'neutral';
+            }
+        }
+
+        // 2. Preparar datos para el gráfico principal
+        const labelsSemanas = Object.keys(volumenSemanal).sort((a, b) => a - b).map(s => `S${s}`);
+        const dataVolumen = Object.keys(volumenSemanal).sort((a, b) => a - b).map(s => volumenSemanal[s]);
+
+        // 3. Renderizar Gráfico Principal
+        if (typeof Chart !== 'undefined') {
+            const ctx = document.getElementById('volume-chart').getContext('2d');
+            if (mainChartInstance) {
+                mainChartInstance.destroy(); 
+            }
+            mainChartInstance = new Chart(ctx, {
+                type: 'line',
+                data: { labels: labelsSemanas, datasets: [{
+                    label: 'Volumen Total (kg)', data: dataVolumen,
+                    borderColor: 'var(--accent)', backgroundColor: 'var(--accent-dim)',
+                    fill: true, tension: 0.1
+                }]},
+                options: { responsive: true, plugins: { legend: { display: false } },
+                    scales: {
+                        y: { beginAtZero: true, ticks: { color: 'white' }, grid: { color: 'rgba(255,255,255,0.1)' } },
+                        x: { ticks: { color: 'white' }, grid: { color: 'rgba(255,255,255,0.1)' } }
+                    }
+                }
+            });
+        } else {
+            console.warn("Chart.js no está cargado. No se puede renderizar el gráfico.");
+        }
+
+        // 4. Renderizar PRs
+        prGridContainer.innerHTML = '';
+        prErmContainer.innerHTML = '';
+        
+        // IDs de ejercicios clave
+        const ejerciciosClaveIDs = Object.values(planEjercicios)
+            .filter(ej => ej.nombreVisible.includes("Sentadilla") || ej.nombreVisible.includes("Press Banca") || ej.nombreVisible.includes("Peso Muerto") || ej.nombreVisible.includes("Hip Thrust"))
+            .map(ej => ej.ejercicioID);
+
+        ejerciciosClaveIDs.forEach(ejercicioID => {
+            const ejercicio = planEjercicios[ejercicioID];
+            const nombreCorto = ejercicio.nombreVisible.replace(/A1: |B1: |C1: /g, "");
+
+            // Card de Mejor Peso
+            const prPeso = prsPeso[ejercicioID] || 0;
+            if (prPeso > 0) {
+                const prCard = document.createElement('div');
+                prCard.className = 'pr-card';
+                prCard.innerHTML = `
+                    <div class="pr-title">Mejor Peso (${nombreCorto})</div>
+                    <div class="pr-value">${prPeso} kg</div>
+                `;
+                prGridContainer.appendChild(prCard);
+            }
+            
+            // Card de e1RM
+            const prE1RM = prsE1RM[ejercicioID] || 0;
+            const tendencia = tendenciasE1RM[ejercicioID] || 'neutral';
+            const trendArrow = { up: '↑', down: '↓', neutral: '↔' }[tendencia];
+            if (prE1RM > 0) {
+                const e1rmCard = document.createElement('div');
+                e1rmCard.className = 'pr-card-list';
+                e1rmCard.innerHTML = `
+                    <h4>${nombreCorto} (e1RM)</h4>
+                    <div class="pr-item">
+                        <span class="pr-item-label">Estimado:</span>
+                        <span class="pr-item-value">${prE1RM} kg <span class="trend trend-${tendencia}">${trendArrow}</span></span>
+                    </div>
+                    <div class="pr-item">
+                        <span class="pr-item-label">PR 5 Reps:</span>
+                        <span class="pr-item-value">${calcularPRs(registros[ejercicioID], 5).mejorPeso} kg</span>
+                    </div>
+                    <div class="pr-item">
+                        <span class="pr-item-label">PR 8 Reps:</span>
+                        <span class="pr-item-value">${calcularPRs(registros[ejercicioID], 8).mejorPeso} kg</span>
+                    </div>
+                    <div class="pr-item">
+                        <span class="pr-item-label">PR 10 Reps:</span>
+                        <span class="pr-item-value">${calcularPRs(registros[ejercicioID], 10).mejorPeso} kg</span>
+                    </div>
+                `;
+                prErmContainer.appendChild(e1rmCard);
+            }
+        });
+
+        // 5. Mostrar la vista
+        dashboardView.style.display = 'none';
+        sessionView.style.display = 'none';
+        statsView.style.display = 'block';
+    }
+
+    /**
+     * Guarda el progreso actual y luego muestra el resumen. (V2)
+     */
+    function guardarEntrenamiento() {
+        console.log(`Guardando entrenamiento para: ${perfilActual} - ${enfoqueActual}`);
+        
+        const datosPerfil = datosUsuario[perfilActual];
+        const semana = datosPerfil.semanaActual;
+        const claveRegistro = `S${semana}-${enfoqueActual}`;
+        const planSemanal = obtenerPlanSemanal(perfilActual, semana);
+        const dia = planSemanal.find(d => d.enfoque === enfoqueActual);
+        if (!dia) return;
+
+        // 1. Asegura que la estructura de datos exista
+        if (!datosPerfil.registrosAnteriores) datosPerfil.registrosAnteriores = {}; // Para compatibilidad V1/V2
+        if (!datosPerfil.registrosPorEjercicio) datosPerfil.registrosPorEjercicio = {};
+        
+        let volumenDelDia = 0;
+        let repsDelDia = 0;
+        let sesionDataParaHistorial = {}; // Para el historial V2
+
+        dia.ejercicios.forEach(ejercicioID => {
+            const ejercicio = obtenerDetallesEjercicio(perfilActual, ejercicioID);
+            const pesoInput = document.getElementById(`peso-${ejercicioID}`);
+            const pesoVal = pesoInput.value ? parseFloat(pesoInput.value) : 0;
+            
+            let repsBilateral = [];
+            let repsUnilateralI = [];
+            let repsUnilateralD = [];
+            let descansos = []; // Guardar descansos por set
+
+            for (let i = 0; i < ejercicio.setsDefault; i++) {
+                let rep = 0;
+                if (ejercicio.esBilateral) {
+                    const repsInput = document.getElementById(`reps-B-${ejercicioID}-${i}`);
+                    rep = repsInput.value ? parseInt(repsInput.value) : 0;
+                    if (repsInput.value !== "") {
+                        repsBilateral.push(rep);
+                        volumenDelDia += pesoVal * rep;
+                        repsDelDia += rep;
+                    }
+                } else {
+                    const repsInputI = document.getElementById(`reps-I-${ejercicioID}-${i}`);
+                    const repI = repsInputI.value ? parseInt(repsInputI.value) : 0;
+                    if (repsInputI.value !== "") {
+                        repsUnilateralI.push(repI);
+                        volumenDelDia += pesoVal * repI;
+                        repsDelDia += repI;
+                    }
+                    const repsInputD = document.getElementById(`reps-D-${ejercicioID}-${i}`);
+                    const repD = repsInputD.value ? parseInt(repsInputD.value) : 0;
+                    if (repsInputD.value !== "") {
+                        repsUnilateralD.push(repD);
+                        volumenDelDia += pesoVal * repD;
+                        repsDelDia += repD;
+                    }
+                }
+                
+                // Guardar descanso (asumiendo que se guardó en el input o similar)
+                // Esta lógica necesita conectarse al timer...
+                // Por ahora, lo dejamos vacío, ya que el timer no guarda el dato
+                descansos.push(0); 
+            }
+            
+            // 3. Actualiza el objeto de sesión para el historial V2
+            const dataSet = {
+                fecha: new Date().toISOString(),
+                semana: semana,
+                peso: pesoVal,
+                modo: ejercicio.esBilateral ? 'bilateral' : 'unilateral',
+                reps: ejercicio.esBilateral ? repsBilateral : { I: repsUnilateralI, D: repsUnilateralD },
+                descansos: descansos,
+                notas: "" // Se guardará desde el modal de resumen
+            };
+            sesionDataParaHistorial[ejercicioID] = dataSet;
+            
+            // (Compatibilidad V1) Guardar en registrosAnteriores
+            if (!datosPerfil.registrosAnteriores[claveRegistro]) datosPerfil.registrosAnteriores[claveRegistro] = {};
+            datosPerfil.registrosAnteriores[claveRegistro][ejercicio.nombreVisible] = {
+                peso: pesoVal,
+                reps: ejercicio.esBilateral ? repsBilateral : { I: repsUnilateralI, D: repsUnilateralD } // MODIFICADO: Guardar reps uni
+            };
+        });
+        
+        // 4. Lógica de Avance Automático
+        const proximoIndex = datosPerfil.proximoEntrenamientoIndex || 0;
+        const planActual = obtenerPlanSemanal(perfilActual, datosPerfil.semanaActual);
+        
+        if (proximoIndex === planActual.length - 1) {
+            datosPerfil.semanaActual += 1; 
+            datosPerfil.proximoEntrenamientoIndex = 0; 
+            if (datosPerfil.semanaActual > 12) {
+                datosPerfil.semanaActual = 1;
+            }
+        } else {
+            datosPerfil.proximoEntrenamientoIndex = proximoIndex + 1;
+        }
+
+        // 5. Guarda en Firestore (sin esperar)
+        // No guardamos aquí, guardamos DESPUÉS de las notas del resumen
+
+        // 6. Confirma y MUESTRA RESUMEN
+        mostrarSnackbar("¡Progreso guardado!");
+        mostrarResumenSesion(volumenDelDia, repsDelDia, claveRegistro, sesionDataParaHistorial);
+    }
+    
+    /**
+     * Guarda la sesión activa si estamos en la vista de sesión.
+     * Se usa para auto-guardar al cambiar de pestaña o ir a stats.
+     */
+    function guardarSesionActivaSiEsNecesario() {
+        if (vistaActual === 'session' && enfoqueActual) {
+            guardarEntrenamientoSilencioso(); 
+        }
+    }
+    
+    /**
+     * Versión silenciosa de guardarEntrenamiento sin avance de semana ni resumen.
+     */
+    function guardarEntrenamientoSilencioso() {
+        console.log(`Guardado silencioso para: ${perfilActual} - ${enfoqueActual}`);
+        
+        const datosPerfil = datosUsuario[perfilActual];
+        const semana = datosPerfil.semanaActual;
+        const claveRegistro = `S${semana}-${enfoqueActual}`;
+        
+        const planSemanal = obtenerPlanSemanal(perfilActual, semana);
+        const dia = planSemanal.find(d => d.enfoque === enfoqueActual);
+        if (!dia) return;
+
+        if (!datosPerfil.registrosAnteriores) datosPerfil.registrosAnteriores = {};
+        if (!datosPerfil.registrosAnteriores[claveRegistro]) datosPerfil.registrosAnteriores[claveRegistro] = {};
+
+        dia.ejercicios.forEach(ejercicioID => {
+            const ejercicio = obtenerDetallesEjercicio(perfilActual, ejercicioID);
+            if (!ejercicio) return;
+            
+            const pesoInput = document.getElementById(`peso-${ejercicioID}`);
+            if (!pesoInput) return; 
+            const pesoVal = pesoInput.value ? parseFloat(pesoInput.value) : 0;
+            
+            let repsBilateral = [];
+            let repsUnilateralI = [];
+            let repsUnilateralD = [];
+
+            for (let i = 0; i < ejercicio.setsDefault; i++) {
+                if (ejercicio.esBilateral) {
+                    const repsInput = document.getElementById(`reps-B-${ejercicioID}-${i}`);
+                    if (repsInput && repsInput.value !== "") repsBilateral.push(parseInt(repsInput.value) || 0);
+                } else {
+                    const repsInputI = document.getElementById(`reps-I-${ejercicioID}-${i}`);
+                    if (repsInputI && repsInputI.value !== "") repsUnilateralI.push(parseInt(repsInputI.value) || 0);
+                    const repsInputD = document.getElementById(`reps-D-${ejercicioID}-${i}`);
+                    if (repsInputD && repsInputD.value !== "") repsUnilateralD.push(parseInt(repsInputD.value) || 0);
+                }
+            }
+            
+            // (Compatibilidad V1)
+            datosPerfil.registrosAnteriores[claveRegistro][ejercicio.nombreVisible] = {
+                peso: pesoVal,
+                reps: ejercicio.esBilateral ? repsBilateral : { I: repsUnilateralI, D: repsUnilateralD } // MODIFICADO: Guardar reps uni
+            };
+        });
+        
+        actualizarFirestore();
+    }
+
+    /**
+     * Empuja el objeto 'datosUsuario' completo a Firestore.
+     */
+    async function actualizarFirestore() {
+        if (!db) {
+            console.warn("Firestore no está listo, guardado omitido.");
+            return;
+        }
+        try {
+            // Habilitar la red por si estaba desconectada
+            await enableNetwork(db);
+            const docRef = doc(db, "artifacts", appId, "users", userId);
+            await setDoc(docRef, datosUsuario);
+            console.log("Datos sincronizados con Firestore.");
+        } catch (error) {
+            console.error("Error al guardar en Firestore (¿offline?):", error);
+            // Si falla (offline), los datos permanecen en 'datosUsuario'
+            // y Firestore intentará sincronizar automáticamente cuando vuelva.
+            mostrarSnackbar("Modo offline. Se guardará al reconectar.", true);
+        }
+    }
+    
+    /**
+     * Muestra una notificación snackbar
+     */
+    function mostrarSnackbar(mensaje, esError = false) {
+        snackbar.textContent = mensaje;
+        snackbar.style.backgroundColor = esError ? 'var(--danger)' : 'var(--accent)';
+        snackbar.style.color = esError ? 'var(--text-light)' : 'var(--bg-dark)';
+        
+        snackbar.classList.add('show');
+        setTimeout(() => {
+            snackbar.classList.remove('show');
+        }, 2500); 
+    }
+    
+    // --- Funciones del Timer de Descanso ---
+    
+    function iniciarTimer(segundos) {
+        cancelarTimer(); 
+        segundosTotales = segundos;
+        segundosRestantes = segundos;
+        timerBar.style.display = 'block';
+        actualizarDisplayTimer();
+        timerIntervalo = setInterval(() => {
+            segundosRestantes--;
+            actualizarDisplayTimer();
+            if (segundosRestantes <= 0) {
+                finalizarTimer();
+            }
+        }, 1000);
+    }
+    function actualizarDisplayTimer() {
+        const minutos = Math.floor(segundosRestantes / 60);
+        const segundos = segundosRestantes % 60;
+        timerDisplay.textContent = `${String(minutos).padStart(2, '0')}:${String(segundos).padStart(2, '0')}`;
+        const porcentaje = (segundosRestantes / segundosTotales) * 100;
+        timerProgressBar.style.width = `${porcentaje}%`;
+    }
+    function finalizarTimer() {
+        clearInterval(timerIntervalo);
+        timerIntervalo = null;
+        timerBar.style.display = 'none';
+        
+        // Sonido
+        if (toneSynth) {
+            try {
+                if (Tone.context.state !== 'running') {
+                    Tone.context.resume();
+                }
+                toneSynth.triggerAttackRelease("C5", "0.5");
+            } catch (e) { console.error("Error al reproducir sonido:", e); }
+        }
+        // Vibración
+        if ('vibrate' in navigator) {
+            navigator.vibrate([200, 100, 200]);
+        }
+        
+        // Resaltar y enfocar el siguiente input
+        const nextElement = document.getElementById(nextFocusElementId);
+        if (nextElement) {
+            nextElement.focus();
+            nextElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            nextElement.classList.add('highlight-next');
+            setTimeout(() => nextElement.classList.remove('highlight-next'), 1500);
+        }
+        nextFocusElementId = null;
+    }
+    function cancelarTimer() {
+        if (timerIntervalo) {
+            clearInterval(timerIntervalo);
+            timerIntervalo = null;
+        }
+        timerBar.style.display = 'none';
+    }
+
+    // --- FUNCIONES DE IA (GEMINI) ---
+
+    function showLoadingModal(mostrar) {
+        loadingModal.style.display = mostrar ? 'flex' : 'none';
+    }
+    function showResultModal(title, content) {
+        geminiResultTitle.textContent = title;
+        geminiResultContent.innerHTML = renderMarkdown(content);
+        geminiResultModal.style.display = 'flex';
+    }
+    function renderMarkdown(text) {
+        return text
+            .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>') 
+            .replace(/\*(.*?)\*/g, '<em>$1</em>')     
+            .replace(/### (.*)/g, '<h4>$1</h4>')       
+            .replace(/- (.*)/g, '<ul><li>$1</li></ul>') 
+            .replace(/<\/ul>\s*<ul>/g, ''); 
+    }
+    async function callGeminiAPI(systemPrompt, userQuery, retries = 3) {
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+        const payload = {
+            contents: [{ parts: [{ text: userQuery }] }],
+            systemInstruction: { parts: [{ text: systemPrompt }] },
+        };
+        try {
+            const response = await fetch(apiUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            if (!response.ok) {
+                if (response.status === 429 && retries > 0) {
+                    const delay = Math.pow(2, 3 - retries) * 1000; 
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                    return callGeminiAPI(systemPrompt, userQuery, retries - 1);
+                }
+                throw new Error(`Error de API: ${response.status} ${response.statusText}`);
+            }
+            const result = await response.json();
+            if (result.candidates && result.candidates.length > 0) {
+                return result.candidates[0].content.parts[0].text;
+            } else {
+                return "No se recibió una respuesta válida del modelo.";
+            }
+        } catch (error) {
+            console.error("Error al llamar a Gemini API:", error);
+            throw error;
+        }
+    }
+    async function manejarSugerenciaCalentamiento() {
+        try {
+            showLoadingModal(true);
+            const datosPerfil = datosUsuario[perfilActual];
+            const semana = datosPerfil.semanaActual;
+            const proximoIndex = datosPerfil.proximoEntrenamientoIndex || 0;
+            const planSemanal = obtenerPlanSemanal(perfilActual, semana);
+            const dia = planSemanal[proximoIndex];
+            const enfoque = dia.enfoque;
+            
+            const listaEjercicios = dia.ejercicios.slice(0, 3).map(id => {
+                return obtenerDetallesEjercicio(perfilActual, id).nombreVisible;
+            }).join(', ');
+            
+            const systemPrompt = "Eres un entrenador personal experto ('fitness coach'). Tu especialidad es crear rutinas de calentamiento dinámico seguras y efectivas. Responde siempre en español. Usa formato Markdown con títulos (###) y listas con guiones (-).";
+            const userQuery = `Genera una rutina de calentamiento dinámico de 5 minutos para mi próxima sesión de '${enfoque}'. Los ejercicios principales de hoy son: ${listaEjercicios}.`;
+            const respuesta = await callGeminiAPI(systemPrompt, userQuery);
+            showLoadingModal(false);
+            showResultModal(`Calentamiento para ${enfoque}`, respuesta);
+        } catch (error) {
+            showLoadingModal(false);
+            showResultModal("Error", "No se pudo contactar al asistente de IA. Revisa tu conexión o inténtalo más tarde.");
+        }
+    }
+    async function manejarSustitucionEjercicio(ejercicioID) {
+        try {
+            showLoadingModal(true);
+            const ejercicio = obtenerDetallesEjercicio(perfilActual, ejercicioID);
+            const exerciseName = ejercicio.nombreVisible;
+            const systemPrompt = "Eres un entrenador personal experto ('fitness coach'). Ofreces alternativas de ejercicios si el equipo está ocupado. Responde en español, en formato de lista Markdown (guiones), y sé muy conciso. Solo da el nombre del ejercicio y el equipo (ej. '- Press con Mancuernas (Mancuernas)').";
+            const userQuery = `El equipo para '${exerciseName}' está ocupado. Sugiéreme 3 ejercicios alternativos que trabajen los mismos grupos musculares.`;
+            const respuesta = await callGeminiAPI(systemPrompt, userQuery);
+            showLoadingModal(false);
+            showResultModal(`Alternativas para ${exerciseName}`, respuesta);
+        } catch (error) {
+            showLoadingModal(false);
+            showResultModal("Error", "No se pudo contactar al asistente de IA. Revisa tu conexión o inténtalo más tarde.");
+        }
+    }
+
+    // --- FUNCIONES DE EDICIÓN DE PLAN (V2) ---
+
+    function iniciarModoEdicion(ejercicioID) {
+        const card = document.getElementById(`card-${ejercicioID}`);
+        if (!card) return;
+        const ejercicio = obtenerDetallesEjercicio(perfilActual, ejercicioID);
+
+        // Ocultar botones normales
+        card.querySelector('.edit-button').style.display = 'none';
+        card.querySelector('.substitute-button').style.display = 'none';
+        card.querySelector('.timer-button').style.display = 'none';
+        card.querySelector('.log-container').style.display = 'none';
+        card.querySelector('.history-chip').style.display = 'none';
+
+        // Mostrar botones de edición
+        card.querySelector('.save-edit-button').style.display = 'block';
+        
+        // Habilitar edición de nombre
+        const titleEl = document.getElementById(`title-${ejercicioID}`);
+        titleEl.contentEditable = true;
+        titleEl.focus();
+        
+        // Mostrar editor de sets
+        const setsEditor = document.getElementById(`sets-editor-${ejercicioID}`);
+        const setsDisplay = document.getElementById(`sets-display-${ejercicioID}`);
+        setsEditor.style.display = 'flex';
+        let sets = ejercicio.setsDefault;
+        setsDisplay.textContent = `${sets} Sets`;
+
+        // Asignar listeners a botones +/-
+        setsEditor.querySelector('[data-action="decrease"]').onclick = () => {
+            if (sets > 1) {
+                sets--;
+                setsDisplay.textContent = `${sets} Sets`;
+            }
+        };
+        setsEditor.querySelector('[data-action="increase"]').onclick = () => {
+            if (sets < 10) { 
+                sets++;
+                setsDisplay.textContent = `${sets} Sets`;
+            }
+        };
+        
+        // Asignar listener al botón de guardar
+        card.querySelector('.save-edit-button').onclick = () => {
+            const nuevoNombre = titleEl.textContent.trim();
+            const esBilateral = card.querySelector(`#tipo-${ejercicioID}`).value === 'bilateral';
+            guardarEdicionPlan(ejercicioID, nuevoNombre, sets, esBilateral);
+        };
+    }
+
+    async function guardarEdicionPlan(ejercicioID, nuevoNombre, nuevosSets, esBilateral) {
+        console.log(`Guardando edición: ${ejercicioID} -> ${nuevoNombre}, ${nuevosSets} sets, Bilateral: ${esBilateral}`);
+        
+        const ejercicioOriginal = obtenerDetallesEjercicio(perfilActual, ejercicioID);
+        
+        // AC: Renombre vs Cambio de Ejercicio
+        // Lógica simple: si el nombre cambia "demasiado", es un nuevo ejercicio.
+        const similitud = (a, b) => {
+            const aLower = a.toLowerCase();
+            const bLower = b.toLowerCase();
+            if (aLower.includes(bLower) || bLower.includes(aLower)) return true;
+            return false; // Lógica simple, se puede mejorar
+        };
+
+        let idParaGuardar = ejercicioID;
+        
+        if (!similitud(ejercicioOriginal.nombreVisible, nuevoNombre)) {
+            // Es un ejercicio diferente, crear uno nuevo (AC)
+            console.log("Detectado cambio de ejercicio, creando nuevo ID.");
+            const nuevoEjercicioID = crypto.randomUUID();
+            datosUsuario[perfilActual].planEjercicios[nuevoEjercicioID] = {
+                ejercicioID: nuevoEjercicioID,
+                nombreVisible: nuevoNombre,
+                planOriginal: `${nuevosSets} Sets | ...`, // Plan genérico
+                descansoSugerido: 90,
+                esBilateral: esBilateral,
+                setsDefault: nuevosSets
+            };
+            
+            // Actualizar el plan semanal para que apunte al nuevo ID
+            const planSemanal = datosUsuario[perfilActual].planSemanal;
+            for (const semanaKey in planSemanal) {
+                let planDia = planSemanal[semanaKey];
+                if (typeof planDia === 'string') continue; // Ignorar alias por ahora
+                
+                planDia.forEach(dia => {
+                    dia.ejercicios = dia.ejercicios.map(id => (id === ejercicioID ? nuevoEjercicioID : id));
+                });
+            }
+            idParaGuardar = nuevoEjercicioID; // El resto de la lógica usa el nuevo ID
+        } else {
+            // Es solo un renombre o ajuste
+            const ejercicioDb = datosUsuario[perfilActual].planEjercicios[ejercicioID];
+            ejercicioDb.nombreVisible = nuevoNombre;
+            ejercicioDb.setsDefault = nuevosSets;
+            ejercicioDb.esBilateral = esBilateral;
+            ejercicioDb.planOriginal = ejercicioDb.planOriginal.replace(/^\d+ Sets/, `${nuevosSets} Sets`);
+        }
+
+        await actualizarFirestore();
+        
+        // Recarga la vista de sesión para reflejar los cambios
+        mostrarSesion(perfilActual, enfoqueActual, semanaActualCache, indexActualCache);
+        mostrarSnackbar("Plan actualizado", false);
+    }
+    
+    // --- FUNCIONES DE HISTORIAL Y PRS ---
+
+    /**
+     * Muestra/oculta el panel de historial y renderiza el sparkline.
+     */
+    function toggleHistorial(ejercicioID) {
+        const panel = document.getElementById(`history-${ejercicioID}`);
+        if (!panel) return;
+
+        const strip = document.getElementById(`history-strip-${ejercicioID}`);
+        const canvas = document.getElementById(`sparkline-${ejercicioID}`);
+        const historial = datosUsuario[perfilActual].registrosPorEjercicio[ejercicioID] || [];
+        
+        if (panel.style.display === 'block') {
+            panel.style.display = 'none';
+            return;
+        }
+
+        // --- Renderizar Tira de Historial (AC) ---
+        strip.innerHTML = '';
+        const ultimas4Sesiones = historial.slice(-4).reverse();
+        let volumenAnterior = -1;
+
+        ultimas4Sesiones.forEach(sesion => {
+            let repsStr = '';
+            let volumenSesion = 0;
+            
+            if (sesion.modo === 'unilateral') {
+                repsStr = `I: ${sesion.reps.I.join('-')} | D: ${sesion.reps.D.join('-')}`;
+                volumenSesion = (sesion.reps.I.reduce((a, b) => a + b, 0) + sesion.reps.D.reduce((a, b) => a + b, 0)) * sesion.peso;
+            } else {
+                repsStr = sesion.reps.join('-');
+                volumenSesion = sesion.reps.reduce((a, b) => a + b, 0) * sesion.peso;
+            }
+            
+            let trend = '↔';
+            let trendClass = 'trend-neutral';
+            if (volumenAnterior !== -1) {
+                if (volumenSesion > volumenAnterior) { trend = '↑'; trendClass = 'trend-up'; }
+                else if (volumenSesion < volumenAnterior) { trend = '↓'; trendClass = 'trend-down'; }
+            }
+            volumenAnterior = volumenSesion;
+
+            const card = document.createElement('div');
+            card.className = 'history-card';
+            card.innerHTML = `
+                <div class="history-card-header">
+                    <span>S${sesion.semana}</span>
+                    <span class="trend ${trendClass}">${trend}</span>
+                </div>
+                <div class="history-card-body">${sesion.peso}kg × (${repsStr})</div>
+            `;
+            card.onclick = () => {
+                // AC: Autocompletar peso
+                document.getElementById(`peso-${ejercicioID}`).value = sesion.peso;
+                mostrarSnackbar(`Peso ${sesion.peso}kg cargado`, false);
+            };
+            strip.appendChild(card);
+        });
+
+        // --- Renderizar Sparkline (AC) ---
+        if (typeof Chart !== 'undefined') {
+            const ultimas8Sesiones = historial.slice(-8);
+            const labels = ultimas8Sesiones.map(s => `S${s.semana}`);
+            const data = ultimas8Sesiones.map(s => {
+                let vol = 0;
+                if (s.modo === 'unilateral') {
+                    vol = (s.reps.I.reduce((a, b) => a + b, 0) + s.reps.D.reduce((a, b) => a + b, 0)) * s.peso;
+                } else {
+                    vol = s.reps.reduce((a, b) => a + b, 0) * s.peso;
+                }
+                return vol;
+            });
+
+            const ctx = canvas.getContext('2d');
+            if (chartInstances.has(ejercicioID)) {
+                chartInstances.get(ejercicioID).destroy();
+            }
+            
+            const sparklineChart = new Chart(ctx, {
+                type: 'line',
+                data: { labels: labels, datasets: [{
+                    data: data,
+                    borderColor: 'var(--accent)',
+                    borderWidth: 2,
+                    pointRadius: 3,
+                    pointBackgroundColor: 'var(--accent)',
+                    tension: 0.1
+                }]},
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    plugins: { legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                title: (
